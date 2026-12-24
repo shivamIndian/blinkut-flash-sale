@@ -1,0 +1,108 @@
+{
+  "title": "Blinkut Flash Sale — Production Overview",
+  "uid": "blinkut-flash-sale",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Inventory Oversell Count (MUST = 0)",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sum(inventory_oversell_count) or vector(0)", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP Request Rate (RPS) by Service",
+      "gridPos": { "x": 6, "y": 0, "w": 9, "h": 8 },
+      "targets": [{ "expr": "sum by (service) (rate(http_requests_total[1m]))", "legendFormat": "{{service}}", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HTTP 5xx Error Rate by Service",
+      "gridPos": { "x": 15, "y": 0, "w": 9, "h": 8 },
+      "targets": [{ "expr": "sum by (service) (rate(http_requests_total{status_code=~\"5..\"}[1m]))", "legendFormat": "{{service}}", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "HTTP Latency p95 / p99 (seconds)",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket[2m])))", "legendFormat": "p95 {{service}}", "refId": "A" },
+        { "expr": "histogram_quantile(0.99, sum by (le, service) (rate(http_request_duration_seconds_bucket[2m])))", "legendFormat": "p99 {{service}}", "refId": "B" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Inventory Reservations & Sold-Out Rate",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (outcome) (rate(inventory_reservations_total[1m]))", "legendFormat": "reserve:{{outcome}}", "refId": "A" },
+        { "expr": "rate(inventory_sold_out_total[1m])", "legendFormat": "sold_out", "refId": "B" },
+        { "expr": "rate(inventory_expired_total[1m])", "legendFormat": "expired", "refId": "C" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Payments & Duplicate Webhooks",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (outcome) (rate(payments_total[1m]))", "legendFormat": "payment:{{outcome}}", "refId": "A" },
+        { "expr": "rate(payment_duplicate_webhooks_total[1m])", "legendFormat": "dup_webhook", "refId": "B" },
+        { "expr": "rate(payment_webhook_signature_failures_total[1m])", "legendFormat": "sig_fail", "refId": "C" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Outbox Lag, Consumer Lag & DLQ",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (service) (outbox_lag_count)", "legendFormat": "outbox_lag:{{service}}", "refId": "A" },
+        { "expr": "sum by (service) (outbox_oldest_age_seconds)", "legendFormat": "outbox_age_s:{{service}}", "refId": "B" },
+        { "expr": "sum by (topic) (consumer_lag)", "legendFormat": "consumer_lag:{{topic}}", "refId": "C" },
+        { "expr": "sum by (topic) (increase(dlq_messages_total[5m]))", "legendFormat": "dlq_5m:{{topic}}", "refId": "D" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Catalog Cache Hit/Miss & Redis Fallback",
+      "gridPos": { "x": 0, "y": 24, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(catalog_cache_hits_total[1m])", "legendFormat": "hits", "refId": "A" },
+        { "expr": "rate(catalog_cache_misses_total[1m])", "legendFormat": "misses", "refId": "B" },
+        { "expr": "rate(gateway_redis_fallback_total[1m])", "legendFormat": "redis_fallback", "refId": "C" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Waiting Room Queue & Load Shedding (429)",
+      "gridPos": { "x": 12, "y": 24, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(waiting_room_queue_length)", "legendFormat": "queue_length", "refId": "A" },
+        { "expr": "rate(gateway_rate_limit_shed_total[1m])", "legendFormat": "rate_limit_429", "refId": "B" },
+        { "expr": "sum by (reason) (rate(gateway_admission_shed_total[1m]))", "legendFormat": "admission:{{reason}}", "refId": "C" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/order.cancelled.v1.schema.json",
+  "title": "order.cancelled v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "order.cancelled" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "order" },
+        "producer": { "const": "checkout-service" },
+        "payload": {
+          "type": "object",
+          "required": ["order_id", "user_id", "reservation_id", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "order_id": { "type": "string", "format": "uuid" },
+            "user_id": { "type": "string" },
+            "reservation_id": { "type": "string", "format": "uuid" },
+            "payment_id": { "type": ["string", "null"], "format": "uuid" },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    }
+  ]
+}

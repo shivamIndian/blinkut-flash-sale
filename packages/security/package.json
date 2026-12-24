@@ -1,0 +1,23 @@
+{
+  "name": "@blinkut/security",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@blinkut/contracts": "workspace:*"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.0",
+    "express": "^5.0.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "11.1.2",
+    "@types/express": "5.0.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --passWithNoTests"
+  }
+}

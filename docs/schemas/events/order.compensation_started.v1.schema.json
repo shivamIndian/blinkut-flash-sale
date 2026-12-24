@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/order.compensation_started.v1.schema.json",
+  "title": "order.compensation_started v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "order.compensation_started" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "order" },
+        "producer": { "const": "checkout-service" },
+        "payload": {
+          "type": "object",
+          "required": ["order_id", "user_id", "reservation_id", "payment_id", "compensation_type", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "order_id": { "type": "string", "format": "uuid" },
+            "user_id": { "type": "string" },
+            "reservation_id": { "type": "string", "format": "uuid" },
+            "payment_id": { "type": "string", "format": "uuid" },
+            "compensation_type": { "type": "string", "enum": ["VOID", "REFUND"] },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    }
+  ]
+}

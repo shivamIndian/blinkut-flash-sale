@@ -1,0 +1,767 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Blinkut Flash Sale API",
+    "version": "1.0.0",
+    "summary": "Public edge, flash-sale waiting room, payment webhook, and flag-gated evaluation contracts.",
+    "description": "Authoritative HTTP API contract for the Blinkut Flash Sale distributed backend. Preserves exact automated evaluation contracts for /api/eval/setup, /api/cart/reserve, /api/checkout, /api/payments/webhook, /api/orders/:id, and /api/stores/:storeId/products."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local API Gateway (Docker Compose / Dev)"
+    }
+  ],
+  "tags": [
+    { "name": "Catalog", "description": "Isolated CQRS product read API" },
+    { "name": "Inventory", "description": "Flash-sale reservation endpoints" },
+    { "name": "WaitingRoom", "description": "Redis-backed FIFO waiting room and admission leases" },
+    { "name": "Checkout", "description": "Idempotent checkout saga and order status" },
+    { "name": "Payments", "description": "Signed payment webhook ingestion" },
+    { "name": "Evaluation", "description": "Flag-gated automated evaluation hooks (EVAL_MODE_ENABLED=true only)" },
+    { "name": "Operations", "description": "Liveness, readiness, and Prometheus metrics probes" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "User JWT obtained from POST /api/eval/setup (in eval mode) or identity provider."
+      },
+      "evalSecret": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Eval-Secret",
+        "description": "Optional additional secret required when EVAL_SETUP_SECRET is configured."
+      },
+      "webhookSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Signature",
+        "description": "Format: t=<unix_seconds>,v1=<hex HMAC-SHA256(secret, '<t>.<raw_body>')>"
+      }
+    },
+    "parameters": {
+      "CorrelationId": {
+        "name": "X-Correlation-Id",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": "Client-supplied correlation ID propagated across HTTP and Redpanda. Generated automatically if omitted."
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": "Unique client key ensuring repeated checkout requests never create duplicate orders or charges."
+      }
+    },
+    "headers": {
+      "RetryAfter": {
+        "description": "Seconds to wait before retrying when admission control or rate limiting sheds load.",
+        "required": true,
+        "schema": { "type": "integer", "minimum": 1 }
+      },
+      "CorrelationIdResponse": {
+        "description": "Echoed or server-generated correlation ID.",
+        "schema": { "type": "string" }
+      },
+      "IdempotencyReplayed": {
+        "description": "True when the response was replayed from a previously completed Idempotency-Key.",
+        "schema": { "type": "boolean" }
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "correlation_id"],
+            "properties": {
+              "code": { "type": "string", "example": "SOLD_OUT" },
+              "message": { "type": "string", "example": "Requested quantity is not available." },
+              "correlation_id": { "type": "string" },
+              "details": { "type": "object", "additionalProperties": true }
+            }
+          }
+        }
+      },
+      "CatalogProduct": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "product_id",
+          "product_name",
+          "price_paise",
+          "currency",
+          "available_qty",
+          "is_sold_out",
+          "aggregate_version",
+          "updated_at"
+        ],
+        "properties": {
+          "store_id": { "type": "string", "example": "store-1" },
+          "product_id": { "type": "string", "example": "product-1" },
+          "product_name": { "type": "string", "example": "Festival Hot Drop Item" },
+          "description": { "type": "string" },
+          "price_paise": { "type": "integer", "minimum": 0, "example": 49900 },
+          "currency": { "type": "string", "minLength": 3, "maxLength": 3, "example": "INR" },
+          "total_qty": { "type": "integer", "minimum": 0 },
+          "available_qty": { "type": "integer", "minimum": 0 },
+          "reserved_qty": { "type": "integer", "minimum": 0 },
+          "confirmed_qty": { "type": "integer", "minimum": 0 },
+          "is_sold_out": { "type": "boolean" },
+          "is_flash_sale": { "type": "boolean" },
+          "aggregate_version": { "type": "integer", "minimum": 1 },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "StoreCatalogResponse": {
+        "type": "object",
+        "required": ["store_id", "products", "served_from", "read_model_stale_ms"],
+        "properties": {
+          "store_id": { "type": "string" },
+          "products": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CatalogProduct" }
+          },
+          "served_from": { "type": "string", "enum": ["redis", "catalog_db"] },
+          "read_model_stale_ms": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "ReserveRequest": {
+        "type": "object",
+        "required": ["store_id", "product_id", "qty"],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": { "type": "string", "minLength": 1, "maxLength": 64, "example": "store-1" },
+          "product_id": { "type": "string", "minLength": 1, "maxLength": 64, "example": "product-1" },
+          "qty": { "type": "integer", "minimum": 1, "maximum": 10, "example": 1 }
+        }
+      },
+      "ReserveResponse": {
+        "type": "object",
+        "required": ["reservation_id"],
+        "properties": {
+          "reservation_id": { "type": "string", "format": "uuid" },
+          "expires_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CheckoutRequest": {
+        "type": "object",
+        "required": ["reservation_id"],
+        "additionalProperties": false,
+        "properties": {
+          "reservation_id": { "type": "string", "format": "uuid" }
+        }
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "INITIATED",
+          "PAYMENT_PENDING",
+          "RECONCILING",
+          "CONFIRMING_INVENTORY",
+          "RELEASING_INVENTORY",
+          "COMPENSATING_REFUND",
+          "CONFIRMED",
+          "CANCELLED",
+          "TIMED_OUT",
+          "REFUNDED",
+          "REFUND_FAILED"
+        ]
+      },
+      "OrderResponse": {
+        "type": "object",
+        "required": ["id", "status"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "status": { "$ref": "#/components/schemas/OrderStatus" },
+          "reservation_id": { "type": "string", "format": "uuid" },
+          "store_id": { "type": "string" },
+          "product_id": { "type": "string" },
+          "qty": { "type": "integer", "minimum": 1 },
+          "amount_paise": { "type": "integer", "minimum": 0 },
+          "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+          "payment_id": { "type": ["string", "null"], "format": "uuid" },
+          "failure_reason": { "type": ["string", "null"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "confirmed_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "PaymentWebhookPayload": {
+        "type": "object",
+        "required": ["event_id", "event_type", "payment_id", "order_id", "occurred_at"],
+        "properties": {
+          "event_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "event_type": {
+            "type": "string",
+            "enum": ["payment.succeeded", "payment.failed", "payment.refunded", "payment.voided"]
+          },
+          "payment_id": { "type": "string", "format": "uuid" },
+          "order_id": { "type": "string", "format": "uuid" },
+          "provider_ref": { "type": "string" },
+          "amount_paise": { "type": "integer", "minimum": 0 },
+          "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+          "failure_code": { "type": ["string", "null"] },
+          "failure_message": { "type": ["string", "null"] },
+          "occurred_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PaymentWebhookAck": {
+        "type": "object",
+        "required": ["received", "duplicate"],
+        "properties": {
+          "received": { "type": "boolean" },
+          "duplicate": { "type": "boolean" },
+          "event_id": { "type": "string" }
+        }
+      },
+      "EvalSetupRequest": {
+        "type": "object",
+        "required": ["store_id", "product_id", "stock", "users"],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": { "type": "string", "minLength": 1, "maxLength": 64, "example": "store-1" },
+          "product_id": { "type": "string", "minLength": 1, "maxLength": 64, "example": "product-1" },
+          "stock": { "type": "integer", "minimum": 0, "maximum": 1000000, "example": 100 },
+          "users": { "type": "integer", "minimum": 1, "maximum": 10000, "example": 20 }
+        }
+      },
+      "EvalUser": {
+        "type": "object",
+        "required": ["id", "token"],
+        "properties": {
+          "id": { "type": "string" },
+          "token": { "type": "string" }
+        }
+      },
+      "EvalSetupResponse": {
+        "type": "object",
+        "required": ["users"],
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/EvalUser" }
+          }
+        }
+      },
+      "WaitingRoomJoinRequest": {
+        "type": "object",
+        "required": ["store_id", "product_id"],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "product_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      },
+      "WaitingRoomStatusResponse": {
+        "type": "object",
+        "required": ["status", "queue_length"],
+        "properties": {
+          "status": { "type": "string", "enum": ["QUEUED", "ADMITTED", "RELEASED"] },
+          "position": { "type": ["integer", "null"], "minimum": 0 },
+          "queue_length": { "type": "integer", "minimum": 0 },
+          "permit_token": { "type": ["string", "null"] },
+          "permit_expires_at": { "type": ["string", "null"], "format": "date-time" },
+          "retry_after_seconds": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": ["status", "service", "timestamp"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok", "degraded", "error"] },
+          "service": { "type": "string" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "checks": { "type": "object", "additionalProperties": true }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/stores/{storeId}/products": {
+      "get": {
+        "operationId": "getStoreProducts",
+        "tags": ["Catalog"],
+        "summary": "List products for a dark store from isolated read model and Redis cache",
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          { "$ref": "#/components/parameters/CorrelationId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalog read-model response (served even if Inventory Service or Redpanda is unavailable)",
+            "headers": {
+              "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationIdResponse" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StoreCatalogResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Store not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cart/reserve": {
+      "post": {
+        "operationId": "reserveInventory",
+        "tags": ["Inventory"],
+        "summary": "Atomically reserve inventory with TTL",
+        "description": "Evaluation contract hook. Returns 201 with { reservation_id }, 409 when sold out, and 429 with Retry-After when load shedding.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/CorrelationId" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReserveRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Inventory reserved successfully",
+            "headers": {
+              "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationIdResponse" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReserveResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (e.g., non-positive qty)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "409": {
+            "description": "Sold out — requested quantity unavailable",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "429": {
+            "description": "Admission control or rate limit shedding load",
+            "headers": {
+              "Retry-After": { "$ref": "#/components/headers/RetryAfter" },
+              "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationIdResponse" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "503": {
+            "description": "Inventory service temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checkout": {
+      "post": {
+        "operationId": "createCheckout",
+        "tags": ["Checkout"],
+        "summary": "Initiate idempotent checkout saga for an active reservation",
+        "description": "Evaluation contract hook. Repeated requests with the same Idempotency-Key return the original order and never create duplicate orders or charges.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/CorrelationId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CheckoutRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order created and payment initiated",
+            "headers": {
+              "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationIdResponse" },
+              "Idempotency-Replayed": { "$ref": "#/components/headers/IdempotencyReplayed" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderResponse" }
+              }
+            }
+          },
+          "200": {
+            "description": "Idempotent replay of an existing order result",
+            "headers": {
+              "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationIdResponse" },
+              "Idempotency-Replayed": { "$ref": "#/components/headers/IdempotencyReplayed" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing Idempotency-Key or invalid request body",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Reservation belongs to a different user",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Reservation not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "409": {
+            "description": "Reservation expired/released/already consumed, or Idempotency-Key reused with different payload",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{id}": {
+      "get": {
+        "operationId": "getOrderById",
+        "tags": ["Checkout"],
+        "summary": "Get order status",
+        "description": "Evaluation contract hook. Status becomes CONFIRMED once payment is verified and inventory is confirmed.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          { "$ref": "#/components/parameters/CorrelationId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order details and current saga status",
+            "headers": {
+              "X-Correlation-Id": { "$ref": "#/components/headers/CorrelationIdResponse" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Order belongs to a different user",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payments/webhook": {
+      "post": {
+        "operationId": "receivePaymentWebhook",
+        "tags": ["Payments"],
+        "summary": "Receive HMAC-SHA256 signed payment provider webhook",
+        "description": "Verifies X-Signature: t=<unix_seconds>,v1=<hex HMAC-SHA256(secret, '<t>.<raw_body>')> against raw request bytes using constant-time comparison and configurable replay protection. Duplicate webhooks return 200 OK idempotently.",
+        "security": [{ "webhookSignature": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/CorrelationId" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PaymentWebhookPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook verified and accepted (or idempotent duplicate no-op)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentWebhookAck" }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed payload",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed, invalid, or expired X-Signature",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/eval/setup": {
+      "post": {
+        "operationId": "evalSetup",
+        "tags": ["Evaluation"],
+        "summary": "Flag-gated deterministic evaluation seed endpoint",
+        "description": "Returns 404 when EVAL_MODE_ENABLED is false/unset. Seeds store/product/stock, deterministically resets prior test state for that (store_id, product_id), bumps aggregate_version monotonically, clears Redis caches, and returns N usable user tokens.",
+        "security": [{}, { "evalSecret": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EvalSetupRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Store, product, stock, and evaluation users seeded",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EvalSetupResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setup payload",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid X-Eval-Secret when EVAL_SETUP_SECRET is configured",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Endpoint disabled (EVAL_MODE_ENABLED != true)"
+          }
+        }
+      }
+    },
+    "/api/waiting-room/join": {
+      "post": {
+        "operationId": "joinWaitingRoom",
+        "tags": ["WaitingRoom"],
+        "summary": "Join the Redis-backed FIFO waiting room for a flash-sale product",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WaitingRoomJoinRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Queued or immediately admitted with permit token",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WaitingRoomStatusResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/waiting-room/status": {
+      "get": {
+        "operationId": "getWaitingRoomStatus",
+        "tags": ["WaitingRoom"],
+        "summary": "Poll current waiting-room position or retrieve admitted permit",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "store_id", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "product_id", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current waiting-room position or active permit",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WaitingRoomStatusResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/waiting-room/release": {
+      "post": {
+        "operationId": "releaseWaitingRoomPermit",
+        "tags": ["WaitingRoom"],
+        "summary": "Explicitly release an admitted waiting-room slot to promote the next user",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WaitingRoomJoinRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Slot released and next queued user eligible for promotion",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WaitingRoomStatusResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "livenessProbe",
+        "tags": ["Operations"],
+        "summary": "Process liveness probe",
+        "responses": {
+          "200": {
+            "description": "Service process is alive",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "readinessProbe",
+        "tags": ["Operations"],
+        "summary": "Dependency readiness probe (Postgres / Redis / Redpanda as applicable)",
+        "responses": {
+          "200": {
+            "description": "Ready to serve traffic",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more critical dependencies unavailable",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

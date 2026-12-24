@@ -1,0 +1,212 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Blinkut Flash Sale Event Backbone",
+    "version": "1.0.0",
+    "description": "Redpanda (Kafka API) event contracts for Inventory, Checkout, Payment, Catalog, and Notification services. Delivery semantic is strictly at-least-once with transactional outbox publishers and idempotent inbox consumers."
+  },
+  "servers": {
+    "redpandaLocal": {
+      "host": "redpanda:9092",
+      "protocol": "kafka",
+      "description": "Local Docker Compose Redpanda broker"
+    }
+  },
+  "channels": {
+    "inventoryEvents": {
+      "address": "inventory.events",
+      "description": "Ordered per-SKU stock mutations (partition key: {store_id}:{product_id}).",
+      "bindings": { "kafka": { "partitions": 6, "replicas": 1 } },
+      "messages": {
+        "productUpdated": { "$ref": "#/components/messages/InventoryProductUpdated" },
+        "reservationCreated": { "$ref": "#/components/messages/InventoryReservationCreated" },
+        "reservationConfirmed": { "$ref": "#/components/messages/InventoryReservationConfirmed" },
+        "reservationReleased": { "$ref": "#/components/messages/InventoryReservationReleased" },
+        "reservationExpired": { "$ref": "#/components/messages/InventoryReservationExpired" }
+      }
+    },
+    "inventoryEventsDlq": {
+      "address": "inventory.events.dlq",
+      "description": "Dead-letter queue for inventory.events messages exceeding bounded retries.",
+      "messages": { "dlqMessage": { "$ref": "#/components/messages/DlqEnvelope" } }
+    },
+    "orderEvents": {
+      "address": "order.events",
+      "description": "Ordered checkout saga lifecycle events (partition key: {order_id}).",
+      "bindings": { "kafka": { "partitions": 6, "replicas": 1 } },
+      "messages": {
+        "orderCreated": { "$ref": "#/components/messages/OrderCreated" },
+        "orderConfirmed": { "$ref": "#/components/messages/OrderConfirmed" },
+        "orderCancelled": { "$ref": "#/components/messages/OrderCancelled" },
+        "orderTimedOut": { "$ref": "#/components/messages/OrderTimedOut" },
+        "orderCompensationStarted": { "$ref": "#/components/messages/OrderCompensationStarted" },
+        "orderRefunded": { "$ref": "#/components/messages/OrderRefunded" }
+      }
+    },
+    "orderEventsDlq": {
+      "address": "order.events.dlq",
+      "description": "Dead-letter queue for order.events messages exceeding bounded retries.",
+      "messages": { "dlqMessage": { "$ref": "#/components/messages/DlqEnvelope" } }
+    },
+    "paymentEvents": {
+      "address": "payment.events",
+      "description": "Ordered payment lifecycle events (partition key: {order_id}).",
+      "bindings": { "kafka": { "partitions": 6, "replicas": 1 } },
+      "messages": {
+        "paymentInitiated": { "$ref": "#/components/messages/PaymentInitiated" },
+        "paymentSucceeded": { "$ref": "#/components/messages/PaymentSucceeded" },
+        "paymentFailed": { "$ref": "#/components/messages/PaymentFailed" },
+        "paymentRefunded": { "$ref": "#/components/messages/PaymentRefunded" }
+      }
+    },
+    "paymentEventsDlq": {
+      "address": "payment.events.dlq",
+      "description": "Dead-letter queue for payment.events messages exceeding bounded retries.",
+      "messages": { "dlqMessage": { "$ref": "#/components/messages/DlqEnvelope" } }
+    },
+    "notificationEvents": {
+      "address": "notification.events",
+      "description": "Notification dispatch audit events (partition key: {order_id}).",
+      "bindings": { "kafka": { "partitions": 3, "replicas": 1 } },
+      "messages": {
+        "notificationDispatched": { "$ref": "#/components/messages/NotificationDispatched" }
+      }
+    }
+  },
+  "operations": {
+    "publishInventoryEvents": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/inventoryEvents" },
+      "summary": "Inventory Service outbox publishes ordered inventory events."
+    },
+    "consumeInventoryEventsCatalog": {
+      "action": "receive",
+      "channel": { "$ref": "#/channels/inventoryEvents" },
+      "summary": "Catalog Service (group: catalog-projector) maintains version-aware read model."
+    },
+    "consumeInventoryEventsCheckout": {
+      "action": "receive",
+      "channel": { "$ref": "#/channels/inventoryEvents" },
+      "summary": "Checkout Service (group: checkout-expiry-listener) tracks expired/released reservations."
+    },
+    "publishOrderEvents": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/orderEvents" },
+      "summary": "Checkout Service outbox publishes order saga transitions."
+    },
+    "consumeOrderEventsNotification": {
+      "action": "receive",
+      "channel": { "$ref": "#/channels/orderEvents" },
+      "summary": "Notification Worker (group: notification-worker) dispatches customer notifications."
+    },
+    "publishPaymentEvents": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/paymentEvents" },
+      "summary": "Payment Service outbox publishes verified payment outcomes and refunds."
+    },
+    "consumePaymentEventsCheckout": {
+      "action": "receive",
+      "channel": { "$ref": "#/channels/paymentEvents" },
+      "summary": "Checkout Service (group: checkout-saga) advances order state machine."
+    },
+    "consumePaymentEventsNotification": {
+      "action": "receive",
+      "channel": { "$ref": "#/channels/paymentEvents" },
+      "summary": "Notification Worker (group: notification-payment-worker) handles refund notifications."
+    },
+    "publishNotificationEvents": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/notificationEvents" },
+      "summary": "Notification Worker outbox publishes notification.dispatched audit events."
+    }
+  },
+  "components": {
+    "messages": {
+      "InventoryProductUpdated": {
+        "name": "inventory.product.updated",
+        "title": "Inventory Product Updated (v1)",
+        "payload": { "$ref": "../schemas/events/inventory.product.updated.v1.schema.json" }
+      },
+      "InventoryReservationCreated": {
+        "name": "inventory.reservation.created",
+        "title": "Inventory Reservation Created (v1)",
+        "payload": { "$ref": "../schemas/events/inventory.reservation.created.v1.schema.json" }
+      },
+      "InventoryReservationConfirmed": {
+        "name": "inventory.reservation.confirmed",
+        "title": "Inventory Reservation Confirmed (v1)",
+        "payload": { "$ref": "../schemas/events/inventory.reservation.confirmed.v1.schema.json" }
+      },
+      "InventoryReservationReleased": {
+        "name": "inventory.reservation.released",
+        "title": "Inventory Reservation Released (v1)",
+        "payload": { "$ref": "../schemas/events/inventory.reservation.released.v1.schema.json" }
+      },
+      "InventoryReservationExpired": {
+        "name": "inventory.reservation.expired",
+        "title": "Inventory Reservation Expired (v1)",
+        "payload": { "$ref": "../schemas/events/inventory.reservation.expired.v1.schema.json" }
+      },
+      "OrderCreated": {
+        "name": "order.created",
+        "title": "Order Created (v1)",
+        "payload": { "$ref": "../schemas/events/order.created.v1.schema.json" }
+      },
+      "OrderConfirmed": {
+        "name": "order.confirmed",
+        "title": "Order Confirmed (v1)",
+        "payload": { "$ref": "../schemas/events/order.confirmed.v1.schema.json" }
+      },
+      "OrderCancelled": {
+        "name": "order.cancelled",
+        "title": "Order Cancelled (v1)",
+        "payload": { "$ref": "../schemas/events/order.cancelled.v1.schema.json" }
+      },
+      "OrderTimedOut": {
+        "name": "order.timed_out",
+        "title": "Order Timed Out (v1)",
+        "payload": { "$ref": "../schemas/events/order.timed_out.v1.schema.json" }
+      },
+      "OrderCompensationStarted": {
+        "name": "order.compensation_started",
+        "title": "Order Compensation Started (v1)",
+        "payload": { "$ref": "../schemas/events/order.compensation_started.v1.schema.json" }
+      },
+      "OrderRefunded": {
+        "name": "order.refunded",
+        "title": "Order Refunded (v1)",
+        "payload": { "$ref": "../schemas/events/order.refunded.v1.schema.json" }
+      },
+      "PaymentInitiated": {
+        "name": "payment.initiated",
+        "title": "Payment Initiated (v1)",
+        "payload": { "$ref": "../schemas/events/payment.initiated.v1.schema.json" }
+      },
+      "PaymentSucceeded": {
+        "name": "payment.succeeded",
+        "title": "Payment Succeeded (v1)",
+        "payload": { "$ref": "../schemas/events/payment.succeeded.v1.schema.json" }
+      },
+      "PaymentFailed": {
+        "name": "payment.failed",
+        "title": "Payment Failed (v1)",
+        "payload": { "$ref": "../schemas/events/payment.failed.v1.schema.json" }
+      },
+      "PaymentRefunded": {
+        "name": "payment.refunded",
+        "title": "Payment Refunded / Voided (v1)",
+        "payload": { "$ref": "../schemas/events/payment.refunded.v1.schema.json" }
+      },
+      "NotificationDispatched": {
+        "name": "notification.dispatched",
+        "title": "Notification Dispatched (v1)",
+        "payload": { "$ref": "../schemas/events/notification.dispatched.v1.schema.json" }
+      },
+      "DlqEnvelope": {
+        "name": "dlq.envelope",
+        "title": "Dead-Letter Queue Envelope (v1)",
+        "payload": { "$ref": "../schemas/events/dlq.envelope.v1.schema.json" }
+      }
+    }
+  }
+}

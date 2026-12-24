@@ -1,0 +1,135 @@
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+    app.kubernetes.io/part-of: blinkut-flash-sale
+spec:
+  replicas: {{ $svc.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: {{ $svc.port | quote }}
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.image.registry }}/{{ $name }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ $svc.port }}
+              name: http
+          env:
+            - name: PORT
+              value: {{ $svc.port | quote }}
+            {{- if eq $name "catalog-service" }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: CATALOG_DATABASE_URL }
+            {{- else if eq $name "inventory-service" }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: INVENTORY_DATABASE_URL }
+            {{- else if eq $name "checkout-service" }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: CHECKOUT_DATABASE_URL }
+            {{- else if eq $name "payment-service" }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: PAYMENT_DATABASE_URL }
+            - name: PAYMENT_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: PAYMENT_WEBHOOK_SECRET }
+            {{- else if eq $name "notification-worker" }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: NOTIFICATION_DATABASE_URL }
+            {{- else if eq $name "api-gateway" }}
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: JWT_SECRET }
+            {{- end }}
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.existingSecretName }}, key: INTERNAL_SERVICE_TOKEN }
+          envFrom:
+            - configMapRef:
+                name: blinkut-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ $svc.minReplicas }}
+  maxReplicas: {{ $svc.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $svc.cpuTarget }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}
+{{- end }}

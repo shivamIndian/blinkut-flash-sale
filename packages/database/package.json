@@ -1,0 +1,19 @@
+{
+  "name": "@blinkut/database",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@blinkut/contracts": "workspace:*",
+    "pg": "8.16.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.15.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --passWithNoTests"
+  }
+}

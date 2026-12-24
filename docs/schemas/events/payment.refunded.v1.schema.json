@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/payment.refunded.v1.schema.json",
+  "title": "payment.refunded v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "payment.refunded" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "payment" },
+        "producer": { "const": "payment-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "refund_id", "payment_id", "order_id", "compensation_type",
+            "amount_paise", "currency", "reason", "refunded_at"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "refund_id": { "type": "string", "format": "uuid" },
+            "payment_id": { "type": "string", "format": "uuid" },
+            "order_id": { "type": "string", "format": "uuid" },
+            "compensation_type": { "type": "string", "enum": ["VOID", "REFUND"] },
+            "amount_paise": { "type": "integer", "minimum": 0 },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+            "reason": { "type": "string" },
+            "refunded_at": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

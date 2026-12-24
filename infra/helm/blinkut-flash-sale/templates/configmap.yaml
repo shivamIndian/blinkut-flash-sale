@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blinkut-config
+  labels:
+    app.kubernetes.io/part-of: blinkut-flash-sale
+data:
+  NODE_ENV: {{ .Values.config.nodeEnv | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  CORS_ORIGINS: {{ .Values.config.corsOrigins | quote }}
+  EVAL_MODE_ENABLED: {{ .Values.config.evalModeEnabled | quote }}
+  ADMISSION_MODE: {{ .Values.config.admissionMode | quote }}
+  RATE_LIMIT_MAX_REQUESTS: {{ .Values.config.rateLimitMaxRequests | quote }}
+  RATE_LIMIT_WINDOW_SEC: {{ .Values.config.rateLimitWindowSec | quote }}
+  ADMISSION_MAX_INFLIGHT: {{ .Values.config.admissionMaxInflight | quote }}
+  WAITING_ROOM_ACTIVE_CAP: {{ .Values.config.waitingRoomActiveCap | quote }}
+  WAITING_ROOM_PERMIT_TTL_SEC: {{ .Values.config.waitingRoomPermitTtlSec | quote }}
+  RESERVATION_TTL_SECONDS: {{ .Values.config.reservationTtlSeconds | quote }}
+  EXPIRY_SWEEP_INTERVAL_MS: {{ .Values.config.expirySweepIntervalMs | quote }}
+  MAX_RESERVATION_QTY: {{ .Values.config.maxReservationQty | quote }}
+  CATALOG_CACHE_TTL_SEC: {{ .Values.config.catalogCacheTtlSec | quote }}
+  PAYMENT_TIMEOUT_SECONDS: {{ .Values.config.paymentTimeoutSeconds | quote }}
+  WEBHOOK_REPLAY_WINDOW_SEC: {{ .Values.config.webhookReplayWindowSec | quote }}
+  PAYMENT_MOCK_DELAY_MS: {{ .Values.config.paymentMockDelayMs | quote }}
+  PAYMENT_MOCK_FAILURE_RATE: {{ .Values.config.paymentMockFailureRate | quote }}
+  PAYMENT_WEBHOOK_CALLBACK_URL: {{ .Values.config.paymentWebhookCallbackUrl | quote }}
+  REDIS_URL: {{ .Values.config.redisUrl | quote }}
+  KAFKA_BROKERS: {{ .Values.config.kafkaBrokers | quote }}
+  PROMETHEUS_URL: {{ .Values.config.prometheusUrl | quote }}
+  LOKI_URL: {{ .Values.config.lokiUrl | quote }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.config.otelEndpoint | quote }}
+  CATALOG_SERVICE_URL: "http://catalog-service:3001"
+  INVENTORY_SERVICE_URL: "http://inventory-service:3002"
+  CHECKOUT_SERVICE_URL: "http://checkout-service:3003"
+  PAYMENT_SERVICE_URL: "http://payment-service:3004"
+  NOTIFICATION_SERVICE_URL: "http://notification-worker:3005"

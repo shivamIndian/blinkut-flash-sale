@@ -1,0 +1,22 @@
+{
+  "name": "@blinkut/messaging",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@blinkut/contracts": "workspace:*",
+    "@blinkut/observability": "workspace:*",
+    "@blinkut/outbox": "workspace:*",
+    "kafkajs": "2.2.4",
+    "zod": "3.24.4"
+  },
+  "devDependencies": {
+    "@types/pg": "8.15.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --passWithNoTests"
+  }
+}

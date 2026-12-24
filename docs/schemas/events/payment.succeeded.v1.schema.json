@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/payment.succeeded.v1.schema.json",
+  "title": "payment.succeeded v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "payment.succeeded" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "payment" },
+        "producer": { "const": "payment-service" },
+        "payload": {
+          "type": "object",
+          "required": ["payment_id", "order_id", "provider_event_id", "amount_paise", "currency", "settled_at"],
+          "additionalProperties": false,
+          "properties": {
+            "payment_id": { "type": "string", "format": "uuid" },
+            "order_id": { "type": "string", "format": "uuid" },
+            "provider_event_id": { "type": "string" },
+            "provider_ref": { "type": ["string", "null"] },
+            "amount_paise": { "type": "integer", "minimum": 0 },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+            "settled_at": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

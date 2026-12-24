@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/order.refunded.v1.schema.json",
+  "title": "order.refunded v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "order.refunded" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "order" },
+        "producer": { "const": "checkout-service" },
+        "payload": {
+          "type": "object",
+          "required": ["order_id", "user_id", "payment_id", "amount_paise", "currency", "compensation_type", "refunded_at"],
+          "additionalProperties": false,
+          "properties": {
+            "order_id": { "type": "string", "format": "uuid" },
+            "user_id": { "type": "string" },
+            "payment_id": { "type": "string", "format": "uuid" },
+            "amount_paise": { "type": "integer", "minimum": 0 },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+            "compensation_type": { "type": "string", "enum": ["VOID", "REFUND"] },
+            "reason": { "type": "string" },
+            "refunded_at": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

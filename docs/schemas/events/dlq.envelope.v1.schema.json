@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/dlq.envelope.v1.schema.json",
+  "title": "DLQ Envelope v1",
+  "type": "object",
+  "required": [
+    "dlq_id",
+    "original_topic",
+    "original_partition",
+    "original_offset",
+    "consumer_group",
+    "error_message",
+    "attempts",
+    "failed_at",
+    "raw_message"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "dlq_id": { "type": "string", "format": "uuid" },
+    "original_topic": { "type": "string" },
+    "original_partition": { "type": "integer", "minimum": 0 },
+    "original_offset": { "type": "string" },
+    "original_key": { "type": ["string", "null"] },
+    "original_event_id": { "type": ["string", "null"] },
+    "consumer_group": { "type": "string" },
+    "error_code": { "type": ["string", "null"] },
+    "error_message": { "type": "string" },
+    "attempts": { "type": "integer", "minimum": 1 },
+    "correlation_id": { "type": ["string", "null"] },
+    "failed_at": { "type": "string", "format": "date-time" },
+    "raw_message": { "type": "string" }
+  }
+}

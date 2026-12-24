@@ -1,0 +1,376 @@
+name: blinkut-flash-sale
+
+x-service-build: &service-build
+  context: .
+  dockerfile: infra/docker/Dockerfile.service
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD must be set in .env}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD must be set in .env}
+      CHECKOUT_DB_PASSWORD: ${CHECKOUT_DB_PASSWORD:?CHECKOUT_DB_PASSWORD must be set in .env}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD must be set in .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD must be set in .env}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER:-postgres}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [blinkut]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [blinkut]
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+      - --pandaproxy-addr internal://0.0.0.0:8082,external://0.0.0.0:18082
+      - --advertise-pandaproxy-addr internal://redpanda:8082,external://localhost:18082
+      - --schema-registry-addr internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --rpc-addr redpanda:33145
+      - --advertise-rpc-addr redpanda:33145
+      - --mode dev-container
+      - --smp 1
+      - --memory 512M
+      - --overprovisioned
+    ports:
+      - '${REDPANDA_EXTERNAL_PORT:-19092}:19092'
+      - '9644:9644'
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ['CMD-SHELL', 'rpk cluster health | grep -E "Healthy:.+true"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [blinkut]
+
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        rpk topic create inventory.events -p 6 -r 1 --brokers redpanda:9092 || true
+        rpk topic create inventory.events.dlq -p 3 -r 1 --brokers redpanda:9092 || true
+        rpk topic create order.events -p 6 -r 1 --brokers redpanda:9092 || true
+        rpk topic create order.events.dlq -p 3 -r 1 --brokers redpanda:9092 || true
+        rpk topic create payment.events -p 6 -r 1 --brokers redpanda:9092 || true
+        rpk topic create payment.events.dlq -p 3 -r 1 --brokers redpanda:9092 || true
+        rpk topic create notification.events -p 3 -r 1 --brokers redpanda:9092 || true
+    networks: [blinkut]
+
+  api-gateway:
+    build:
+      <<: *service-build
+      args: { SERVICE_NAME: api-gateway }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      JWT_EXPIRES_IN_SEC: ${JWT_EXPIRES_IN_SEC:-3600}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set in .env}
+      EVAL_MODE_ENABLED: ${EVAL_MODE_ENABLED:-false}
+      EVAL_SETUP_SECRET: ${EVAL_SETUP_SECRET:-}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://catalog-service:3001}
+      INVENTORY_SERVICE_URL: ${INVENTORY_SERVICE_URL:-http://inventory-service:3002}
+      CHECKOUT_SERVICE_URL: ${CHECKOUT_SERVICE_URL:-http://checkout-service:3003}
+      PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL:-http://payment-service:3004}
+      ADMISSION_MODE: ${ADMISSION_MODE:-eval_bypass_waiting_room}
+      RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-120}
+      RATE_LIMIT_WINDOW_SEC: ${RATE_LIMIT_WINDOW_SEC:-60}
+      ADMISSION_MAX_INFLIGHT: ${ADMISSION_MAX_INFLIGHT:-50}
+      WAITING_ROOM_ACTIVE_CAP: ${WAITING_ROOM_ACTIVE_CAP:-100}
+      WAITING_ROOM_PERMIT_TTL_SEC: ${WAITING_ROOM_PERMIT_TTL_SEC:-120}
+    ports:
+      - '${API_GATEWAY_PORT:-3000}:3000'
+    depends_on:
+      redis: { condition: service_healthy }
+      catalog-service: { condition: service_healthy }
+      inventory-service: { condition: service_healthy }
+      checkout-service: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/health/live || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  catalog-service:
+    build:
+      <<: *service-build
+      args: { SERVICE_NAME: catalog-service }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 3001
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set in .env}
+      DATABASE_URL: ${CATALOG_DATABASE_URL:?CATALOG_DATABASE_URL must be set in .env}
+      DB_POOL_MAX: ${DB_POOL_MAX:-15}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      CATALOG_CACHE_TTL_SEC: ${CATALOG_CACHE_TTL_SEC:-30}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+    ports:
+      - '${CATALOG_SERVICE_PORT:-3001}:3001'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3001/health/live || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  inventory-service:
+    build:
+      <<: *service-build
+      args: { SERVICE_NAME: inventory-service }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 3002
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set in .env}
+      DATABASE_URL: ${INVENTORY_DATABASE_URL:?INVENTORY_DATABASE_URL must be set in .env}
+      DB_POOL_MAX: ${DB_POOL_MAX:-15}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+      RESERVATION_TTL_SECONDS: ${RESERVATION_TTL_SECONDS:-300}
+      EXPIRY_SWEEP_INTERVAL_MS: ${EXPIRY_SWEEP_INTERVAL_MS:-5000}
+      MAX_RESERVATION_QTY: ${MAX_RESERVATION_QTY:-10}
+    ports:
+      - '${INVENTORY_SERVICE_PORT:-3002}:3002'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3002/health/live || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  checkout-service:
+    build:
+      <<: *service-build
+      args: { SERVICE_NAME: checkout-service }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 3003
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set in .env}
+      DATABASE_URL: ${CHECKOUT_DATABASE_URL:?CHECKOUT_DATABASE_URL must be set in .env}
+      DB_POOL_MAX: ${DB_POOL_MAX:-15}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+      INVENTORY_SERVICE_URL: ${INVENTORY_SERVICE_URL:-http://inventory-service:3002}
+      PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL:-http://payment-service:3004}
+      PAYMENT_TIMEOUT_SECONDS: ${PAYMENT_TIMEOUT_SECONDS:-120}
+    ports:
+      - '${CHECKOUT_SERVICE_PORT:-3003}:3003'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3003/health/live || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  payment-service:
+    build:
+      <<: *service-build
+      args: { SERVICE_NAME: payment-service }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 3004
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set in .env}
+      DATABASE_URL: ${PAYMENT_DATABASE_URL:?PAYMENT_DATABASE_URL must be set in .env}
+      DB_POOL_MAX: ${DB_POOL_MAX:-15}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET must be set in .env}
+      WEBHOOK_REPLAY_WINDOW_SEC: ${WEBHOOK_REPLAY_WINDOW_SEC:-300}
+      PAYMENT_WEBHOOK_CALLBACK_URL: ${PAYMENT_WEBHOOK_CALLBACK_URL:-http://api-gateway:3000/api/payments/webhook}
+      PAYMENT_MOCK_DELAY_MS: ${PAYMENT_MOCK_DELAY_MS:-200}
+      PAYMENT_MOCK_FAILURE_RATE: ${PAYMENT_MOCK_FAILURE_RATE:-0.0}
+    ports:
+      - '${PAYMENT_SERVICE_PORT:-3004}:3004'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3004/health/live || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  notification-worker:
+    build:
+      <<: *service-build
+      args: { SERVICE_NAME: notification-worker }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 3005
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set in .env}
+      DATABASE_URL: ${NOTIFICATION_DATABASE_URL:?NOTIFICATION_DATABASE_URL must be set in .env}
+      DB_POOL_MAX: 10
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+    ports:
+      - '${NOTIFICATION_WORKER_PORT:-3005}:3005'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3005/health/live || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  ai-ops-mcp:
+    build:
+      <<: *service-build
+      args: { SERVICE_NAME: ai-ops-mcp }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: 3006
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set in .env}
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://prometheus:9090}
+      LOKI_URL: ${LOKI_URL:-http://loki:3100}
+      CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://catalog-service:3001}
+      INVENTORY_SERVICE_URL: ${INVENTORY_SERVICE_URL:-http://inventory-service:3002}
+      CHECKOUT_SERVICE_URL: ${CHECKOUT_SERVICE_URL:-http://checkout-service:3003}
+      PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL:-http://payment-service:3004}
+      NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL:-http://notification-worker:3005}
+    ports:
+      - '${AI_OPS_MCP_PORT:-3006}:3006'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3006/health/live || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.119.0
+    restart: unless-stopped
+    command: ['--config=/etc/otelcol/config.yaml']
+    volumes:
+      - ./infra/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - '4317:4317'
+      - '4318:4318'
+      - '8889:8889'
+    networks: [blinkut]
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - '9090:9090'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:9090/-/healthy || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [blinkut]
+
+  loki:
+    image: grafana/loki:3.4.2
+    restart: unless-stopped
+    command: ['-config.file=/etc/loki/local-config.yaml']
+    volumes:
+      - ./infra/observability/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - '3100:3100'
+    networks: [blinkut]
+
+  promtail:
+    image: grafana/promtail:3.4.2
+    restart: unless-stopped
+    command: ['-config.file=/etc/promtail/config.yml']
+    volumes:
+      - ./infra/observability/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+    networks: [blinkut]
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-replace_with_grafana_password}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - '3007:3000'
+    depends_on: [prometheus, loki]
+    networks: [blinkut]
+
+volumes:
+  postgres_data:
+  redis_data:
+  redpanda_data:
+  prometheus_data:
+  loki_data:
+  grafana_data:
+
+networks:
+  blinkut:
+    driver: bridge

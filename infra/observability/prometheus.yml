@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: api-gateway
+    static_configs: [{ targets: ['api-gateway:3000'] }]
+  - job_name: catalog-service
+    static_configs: [{ targets: ['catalog-service:3001'] }]
+  - job_name: inventory-service
+    static_configs: [{ targets: ['inventory-service:3002'] }]
+  - job_name: checkout-service
+    static_configs: [{ targets: ['checkout-service:3003'] }]
+  - job_name: payment-service
+    static_configs: [{ targets: ['payment-service:3004'] }]
+  - job_name: notification-worker
+    static_configs: [{ targets: ['notification-worker:3005'] }]
+  - job_name: ai-ops-mcp
+    static_configs: [{ targets: ['ai-ops-mcp:3006'] }]
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs: [{ targets: ['redpanda:9644'] }]
+  - job_name: otel-collector
+    static_configs: [{ targets: ['otel-collector:8889'] }]

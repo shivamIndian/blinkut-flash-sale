@@ -1,0 +1,6 @@
+apiVersion: v2
+name: blinkut-flash-sale
+description: Production Helm chart for the Blinkut Flash Sale distributed backend (7 microservices)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

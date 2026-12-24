@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/order.created.v1.schema.json",
+  "title": "order.created v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "order.created" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "order" },
+        "producer": { "const": "checkout-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "order_id", "user_id", "reservation_id", "store_id", "product_id",
+            "qty", "amount_paise", "currency", "status", "payment_id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "order_id": { "type": "string", "format": "uuid" },
+            "user_id": { "type": "string" },
+            "reservation_id": { "type": "string", "format": "uuid" },
+            "store_id": { "type": "string" },
+            "product_id": { "type": "string" },
+            "qty": { "type": "integer", "minimum": 1 },
+            "amount_paise": { "type": "integer", "minimum": 0 },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+            "status": { "const": "PAYMENT_PENDING" },
+            "payment_id": { "type": "string", "format": "uuid" },
+            "payment_timeout_at": { "type": ["string", "null"], "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

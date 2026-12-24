@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/notification.dispatched.v1.schema.json",
+  "title": "notification.dispatched v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "notification.dispatched" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "notification" },
+        "producer": { "const": "notification-worker" },
+        "payload": {
+          "type": "object",
+          "required": ["notification_id", "order_id", "user_id", "channel", "template_type", "status", "sent_at"],
+          "additionalProperties": false,
+          "properties": {
+            "notification_id": { "type": "string", "format": "uuid" },
+            "order_id": { "type": "string", "format": "uuid" },
+            "user_id": { "type": "string" },
+            "channel": { "type": "string", "enum": ["EMAIL", "SMS", "PUSH", "WEBHOOK_SINK"] },
+            "template_type": {
+              "type": "string",
+              "enum": ["ORDER_CONFIRMED", "ORDER_CANCELLED", "ORDER_TIMED_OUT", "PAYMENT_REFUNDED"]
+            },
+            "status": { "type": "string", "enum": ["SENT", "FAILED"] },
+            "sent_at": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

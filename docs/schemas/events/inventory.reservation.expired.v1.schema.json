@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/inventory.reservation.expired.v1.schema.json",
+  "title": "inventory.reservation.expired v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "inventory.reservation.expired" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "inventory_item" },
+        "producer": { "const": "inventory-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "reservation_id", "store_id", "product_id", "qty", "expired_at",
+            "total_qty", "available_qty", "reserved_qty", "confirmed_qty"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "reservation_id": { "type": "string", "format": "uuid" },
+            "order_id": { "type": ["string", "null"], "format": "uuid" },
+            "store_id": { "type": "string" },
+            "product_id": { "type": "string" },
+            "qty": { "type": "integer", "minimum": 1 },
+            "expired_at": { "type": "string", "format": "date-time" },
+            "detection_mode": { "type": "string", "enum": ["SWEEPER", "LAZY"] },
+            "total_qty": { "type": "integer", "minimum": 0 },
+            "available_qty": { "type": "integer", "minimum": 0 },
+            "reserved_qty": { "type": "integer", "minimum": 0 },
+            "confirmed_qty": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  ]
+}

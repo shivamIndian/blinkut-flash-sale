@@ -1,0 +1,22 @@
+{
+  "runner": "local-node-http-harness (real NestJS HTTP servers + real PostgreSQL 18.3)",
+  "k6_binary_executed": false,
+  "note": "k6 binary is not installed and Docker daemon is stopped on this host; run tests/load/flash-sale.js via k6 or grafana/k6 against the live Compose/deployed BASE_URL.",
+  "measured_at": "2026-12-22T08:21:06.759Z",
+  "stock": 100,
+  "reserve_attempts": 400,
+  "concurrency": 50,
+  "total_http_requests": 600,
+  "duration_sec": 4.309,
+  "requests_per_second": 139.26,
+  "p50_ms": 103.34,
+  "p95_ms": 738.2,
+  "p99_ms": 1450.77,
+  "error_rate": 0,
+  "reserve_409_count": 300,
+  "reserve_429_count": 0,
+  "successful_reservations": 100,
+  "confirmed_orders": 100,
+  "oversell_count": 0,
+  "invariants_ok": true
+}

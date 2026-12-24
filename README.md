@@ -1,0 +1,176 @@
+# Blinkut Flash Sale — Distributed Backend
+
+A production-oriented distributed backend engineered for the **Blinkut Flash Sale** challenge: **500 dark stores**, **50,000 units across 20 hot products** dropping at 8 PM, engineered for **zero overselling**, failure recovery, CQRS catalog isolation, real spike protection, full observability, and evidence-first AI operations.
+
+> **Status & Release Note:** All 7 services, 6 shared packages, 5 isolated PostgreSQL schemas with reversible migrations, observability configs, evidence-first AI Ops MCP server, k6 load script, `SIGKILL` chaos test, static security audit, and documentation suite are complete and verified locally against real PostgreSQL 18.3.  
+> **GitHub Publication:** Kept strictly local pending challenge brief unlock and explicit GitHub authorization. See [Final Acceptance Audit](docs/final-acceptance-audit.md).
+
+---
+
+## Problem Statement
+
+Last year's festival-night drop failed with:
+- **9% overselling** → Solved with PostgreSQL atomic conditional updates, `CHECK` constraints, and single-transition reservation state machines (**`OVERSELL COUNT = 0`**).
+- **Checkout failures at ~3,000 RPS** → Solved with 3-layer edge protection (Redis Lua rate limit, FIFO waiting room, concurrency admission leases with `429` + `Retry-After`) and async payment/notification processing.
+- **Minutes-delayed catalog inventory** → Solved with event-driven CQRS read model (`catalog_db`), version-aware projections, Redis cache-aside + singleflight + event invalidation, strictly isolated from `inventory-service`.
+- **Cancelled orders & payment anomalies** → Solved with `Idempotency-Key`, orchestrated Checkout Saga, raw-body HMAC-SHA256 webhook verification with replay protection, timeout reconciliation, and late-payment refund compensation.
+
+---
+
+## Architecture Diagram
+
+```mermaid
+flowchart TB
+    Client["Client / k6 Load Test"] --> GW["API Gateway (:3000)"]
+    GW -->|"Rate Limit / Admission / Waiting Room"| REDIS["Redis"]
+    GW -->|"GET /api/stores/:id/products"| CAT["Catalog Service (:3001)"]
+    GW -->|"POST /api/cart/reserve"| INV["Inventory Service (:3002)"]
+    GW -->|"POST /api/checkout, GET /api/orders/:id"| CHK["Checkout Service (:3003)"]
+    GW -->|"POST /api/payments/webhook (raw bytes)"| PAY["Payment Service (:3004)"]
+
+    CAT --> PG_CAT[("catalog_db")]
+    CAT --> REDIS
+    INV --> PG_INV[("inventory_db")]
+    CHK --> PG_CHK[("checkout_db")]
+    PAY --> PG_PAY[("payment_db")]
+    NOTIF["Notification Worker (:3005)"] --> PG_NOT[("notification_db")]
+
+    CHK -->|"Validate / Confirm / Release"| INV
+    CHK -->|"Create Intent / Refund / Status"| PAY
+
+    INV -.->|"Outbox: inventory.events"| RP["Redpanda (Kafka API)"]
+    CHK -.->|"Outbox: order.events"| RP
+    PAY -.->|"Outbox: payment.events"| RP
+    RP --> CAT
+    RP --> CHK
+    RP --> NOTIF
+
+    PROM["Prometheus (:9090)"] --> GRAF["Grafana (:3007)"]
+    LOKI["Loki (:3100)"] --> GRAF
+    MCP["AI Ops MCP Server (:3006)"] --> PROM
+    MCP --> LOKI
+```
+
+---
+
+## Technology Stack
+
+- **Runtime & Backend:** Node.js 22 LTS (`>=22`), strict TypeScript `5.8`, NestJS `11`, Express `5`, Zod, Pino, `prom-client`, pnpm workspaces (`10.11.0`)
+- **Data:** PostgreSQL 16 (Docker) / verified on PostgreSQL 18.3 locally (5 logical DBs with least-privilege roles), Redis 7
+- **Messaging:** Redpanda (`v24.3.6`, Kafka API compatible), KafkaJS, Transactional Outbox + Idempotent Inbox + DLQ + Replay CLI
+- **Testing:** Jest, Supertest, real PostgreSQL concurrency/E2E tests, OS `SIGKILL` chaos script, k6 load script
+- **Observability & AI Ops:** W3C/OTLP Collector, Prometheus + Alert Rules, Loki + Promtail, Grafana provisioned dashboard, spec-compliant MCP Server (stdio JSON-RPC 2.0 + HTTP, zero mandatory LLM key)
+- **CI/CD & Infra:** Docker, Docker Compose v2, GitHub Actions (`.github/workflows/ci.yml`)
+
+---
+
+## Services & Shared Packages
+
+| Service | Port | Responsibility & Owned DB |
+| --- | --- | --- |
+| `api-gateway` | `3000` | Stateless edge, Helmet/CORS, JWT auth, raw-body webhook pass-through, 3-layer spike protection & FIFO waiting room, flag-gated `/api/eval/setup` |
+| `catalog-service` | `3001` | Isolated CQRS read model (`catalog_db`), Redis cache-aside + singleflight + event invalidation, strict `SequenceGapError` projection, rebuild |
+| `inventory-service` | `3002` | Authoritative ledger (`inventory_db`), atomic reservations with TTL, `SKIP LOCKED` expiry sweeper + lazy expiry, `inventory_ledger`, outbox |
+| `checkout-service` | `3003` | Orchestrated Checkout Saga (`checkout_db`), `Idempotency-Key`, reconciler, late-payment refund compensation, outbox |
+| `payment-service` | `3004` | Mock provider + outbound signed webhook worker (`payment_db`), raw-body HMAC verification, replay protection, duplicate dedup, refunds/voids |
+| `notification-worker` | `3005` | Idempotent event consumer (`notification_db`), two-layer dedup, rollback-safe retry, `notification.dispatched` outbox |
+| `ai-ops-mcp` | `3006` | Evidence-first MCP copilot (`query_metrics`, `search_logs`, `get_service_health`, `diagnose_incident`, `get_trace_by_correlation_id`) |
+
+Shared packages: `@blinkut/contracts`, `@blinkut/config`, `@blinkut/database`, `@blinkut/outbox`, `@blinkut/messaging`, `@blinkut/observability`, `@blinkut/security`.
+
+---
+
+## Key Design Decisions & Consistency Model
+
+- **Zero overselling via PostgreSQL ACID conditional updates** (never Redis locks alone). See [ADR-002](docs/architecture-decisions.md).
+- **Strong consistency** per `(store_id, product_id)` in `inventory_db`; **eventual consistency** in `catalog_db` with monotonic `aggregate_version` guards; **at-least-once delivery with idempotent Inbox processing** everywhere. See [Consistency Model](docs/consistency-model.md).
+- **Dual-mode waiting room:** `strict` (requires permit token on `/api/cart/reserve`) and `eval_bypass_waiting_room` (keeps direct evaluation hooks working while still enforcing rate/concurrency `429` + `Retry-After`). See [Traffic Management](docs/traffic-management.md).
+- **Raw-body HMAC-SHA256 webhooks:** Gateway forwards untouched `Buffer` bytes; Payment Service verifies `t=<unix>,v1=<hex>` over `"<t>.<raw body>"` using `crypto.timingSafeEqual` and `PAYMENT_WEBHOOK_SECRET` from env (`whsec_aiopen_r2_test` in evaluation test env).
+
+---
+
+## API Documentation
+
+- Human-readable reference: [docs/api-reference.md](docs/api-reference.md)
+- OpenAPI 3.1.0: [docs/openapi/blinkut-flash-sale.openapi.json](docs/openapi/blinkut-flash-sale.openapi.json)
+- AsyncAPI 3.0.0: [docs/asyncapi/blinkut-flash-sale.asyncapi.json](docs/asyncapi/blinkut-flash-sale.asyncapi.json)
+- Event Catalog & JSON Schemas: [docs/events.md](docs/events.md) | `docs/schemas/events/`
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/stores/:storeId/products` | Isolated CQRS catalog read (survives Inventory/Redpanda outages) |
+| `POST` | `/api/cart/reserve` | Atomic TTL reservation (`201`, `409` sold out, `429` + `Retry-After`) |
+| `POST` | `/api/checkout` | Idempotent Checkout Saga (`Idempotency-Key` required) |
+| `GET` | `/api/orders/:id` | Authoritative order status (`CONFIRMED` after paid + inventory confirmed) |
+| `POST` | `/api/payments/webhook` | Raw-body HMAC-SHA256 signed webhook (idempotent duplicate `200 OK`) |
+| `POST` | `/api/eval/setup` | Flag-gated deterministic test seed (`404` when `EVAL_MODE_ENABLED=false`) |
+| `POST/GET` | `/api/waiting-room/{join,status,release}` | Real Redis FIFO waiting room |
+
+---
+
+## Local Setup & Commands
+
+```bash
+cp .env.example .env           # replace placeholder secrets before running
+pnpm install
+pnpm validate:contracts
+pnpm build
+pnpm typecheck
+pnpm lint
+node scripts/security-audit.mjs
+
+# Start full stack (requires Docker Desktop running)
+docker compose up -d postgres redis redpanda redpanda-init
+pnpm migrate:up && pnpm migrate:status
+docker compose up -d --build
+```
+
+### Testing & Verification
+
+```bash
+# Unit + Real PostgreSQL Integration/Concurrency/E2E tests (set TEST_*_DATABASE_URL)
+pnpm test
+
+# Real OS SIGKILL consumer crash-recovery chaos test
+node scripts/chaos-test.mjs
+
+# Real local 4-service + 3-DB HTTP load harness
+node scripts/run-local-load-test.mjs
+
+# k6 load test (binary or Docker grafana/k6)
+k6 run -e BASE_URL=http://localhost:3000 -e STOCK=100 -e USERS=200 -e VUS=50 tests/load/flash-sale.js
+
+# AI Ops MCP incident demo (live Compose stack)
+BASE_URL=http://localhost:3000 AI_OPS_URL=http://localhost:3006 \
+  node scripts/simulate-incident.mjs "Why did checkout errors spike at 20:03?"
+```
+
+---
+
+## Observability & AI Ops
+
+- **Grafana:** `http://localhost:3007` (auto-provisioned Prometheus + Loki datasources and 9-panel dashboard [blinkut-flash-sale.json](infra/observability/grafana/provisioning/dashboards/blinkut-flash-sale.json)).
+- **Prometheus:** `http://localhost:9090` (with 10 alert rules in [alerts.yml](infra/observability/alerts.yml), including P0 `InventoryOversellDetected`).
+- **AI Ops MCP Server:** HTTP (`http://localhost:3006/tools`) and stdio (`node services/ai-ops-mcp/dist/mcp-stdio.js`). Queries live Prometheus/Loki/`/health/ready`; returns `insufficient_evidence` instead of fabricating causes when backends are empty/unreachable.
+
+---
+
+## Verified Results & Honest Limitations
+
+- **All 5 migrations `up → down → up → status`** verified on PostgreSQL 18.3.
+- **55/55 Jest tests passing** across 9 suites (including `100-vs-10`, `1,000-vs-100`, 25 boundary races, 3 concurrent sweepers, 3 concurrent ordered outbox publishers, duplicate/invalid/expired webhooks, late-payment refunds, waiting-room gating, Redis fallback, and AI Ops anti-fabrication).
+- **Real OS `SIGKILL` chaos test:** PASS (`0` partial rows after kill, exact-once recovery, `oversell_count=0`).
+- **Static security audit:** `156/156` checks passed, `0` findings.
+- **Local HTTP load harness** (`4` live NestJS HTTP servers + `3` real PG 18.3 DBs, `400` reserve attempts vs `100` stock, `600` total HTTP reqs): **`139.26 RPS`**, `p50=103.34ms`, `p95=738.2ms`, `p99=1450.77ms`, `error_rate=0`, `409=300`, `confirmed=100`, **`oversell_count=0`** ([local-node-load-summary.json](tests/load/results/local-node-load-summary.json)). *Not a production cluster benchmark.*
+- **Pending external environment runs:** Live Docker Compose multi-container runtime (Redpanda, Redis, Prometheus, Loki, Grafana, OTel Collector) and the `k6` CLI / remote deployment test remain pending because Docker Desktop's daemon is stopped and `k6` is not installed on this host.
+
+---
+
+## Complete Documentation Index
+
+- [Final Acceptance Audit](docs/final-acceptance-audit.md) | [Technical Walkthrough (Q1–Q10)](docs/technical-walkthrough.md) | [Bonus Features](docs/bonus-features.md)
+- [Requirements Matrix](docs/requirements-matrix.md) | [Risk Register](docs/risk-register.md)
+- [Architecture](docs/architecture.md) | [ADRs](docs/architecture-decisions.md) | [Consistency Model](docs/consistency-model.md)
+- [Data Model](docs/data-model.md) | [API Reference](docs/api-reference.md) | [Events](docs/events.md) | [Saga](docs/saga.md)
+- [Traffic Management](docs/traffic-management.md) | [Observability](docs/observability.md) | [AI Ops](docs/ai-ops.md)
+- [Security](docs/security.md) | [Load Testing](docs/load-testing.md) | [Runbook](docs/runbook.md) | [Deployment](docs/deployment.md)

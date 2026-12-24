@@ -1,0 +1,106 @@
+namespace: blinkut
+
+image:
+  registry: ghcr.io/blinkut
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+# Provide real secrets via --set-string, external-secrets, or SealedSecrets (NEVER commit secrets).
+existingSecretName: blinkut-flash-sale-secrets
+
+config:
+  nodeEnv: production
+  logLevel: info
+  corsOrigins: "https://shop.blinkut.example"
+  evalModeEnabled: "false"
+  admissionMode: "strict"
+  rateLimitMaxRequests: "120"
+  rateLimitWindowSec: "60"
+  admissionMaxInflight: "50"
+  waitingRoomActiveCap: "100"
+  waitingRoomPermitTtlSec: "120"
+  reservationTtlSeconds: "300"
+  expirySweepIntervalMs: "5000"
+  maxReservationQty: "10"
+  catalogCacheTtlSec: "30"
+  paymentTimeoutSeconds: "120"
+  webhookReplayWindowSec: "300"
+  paymentMockDelayMs: "200"
+  paymentMockFailureRate: "0.0"
+  paymentWebhookCallbackUrl: "http://api-gateway:3000/api/payments/webhook"
+  redisUrl: "redis://redis:6379"
+  kafkaBrokers: "redpanda:9092"
+  prometheusUrl: "http://prometheus:9090"
+  lokiUrl: "http://loki:3100"
+  otelEndpoint: "http://otel-collector:4318"
+
+ingress:
+  enabled: true
+  className: nginx
+  host: api.blinkut.example
+  tlsSecretName: blinkut-tls
+
+services:
+  api-gateway:
+    port: 3000
+    replicas: 3
+    minReplicas: 2
+    maxReplicas: 20
+    cpuTarget: 70
+    resources:
+      requests: { cpu: 150m, memory: 256Mi }
+      limits: { cpu: 1000m, memory: 512Mi }
+  catalog-service:
+    port: 3001
+    replicas: 3
+    minReplicas: 2
+    maxReplicas: 20
+    cpuTarget: 70
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+  inventory-service:
+    port: 3002
+    replicas: 2
+    minReplicas: 2
+    maxReplicas: 10
+    cpuTarget: 70
+    resources:
+      requests: { cpu: 200m, memory: 256Mi }
+      limits: { cpu: 1000m, memory: 512Mi }
+  checkout-service:
+    port: 3003
+    replicas: 2
+    minReplicas: 2
+    maxReplicas: 12
+    cpuTarget: 70
+    resources:
+      requests: { cpu: 150m, memory: 256Mi }
+      limits: { cpu: 1000m, memory: 512Mi }
+  payment-service:
+    port: 3004
+    replicas: 2
+    minReplicas: 2
+    maxReplicas: 10
+    cpuTarget: 70
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+  notification-worker:
+    port: 3005
+    replicas: 2
+    minReplicas: 1
+    maxReplicas: 8
+    cpuTarget: 75
+    resources:
+      requests: { cpu: 100m, memory: 192Mi }
+      limits: { cpu: 500m, memory: 384Mi }
+  ai-ops-mcp:
+    port: 3006
+    replicas: 1
+    minReplicas: 1
+    maxReplicas: 3
+    cpuTarget: 80
+    resources:
+      requests: { cpu: 100m, memory: 192Mi }
+      limits: { cpu: 500m, memory: 384Mi }

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blinkut.local/schemas/events/inventory.product.updated.v1.schema.json",
+  "title": "inventory.product.updated v1",
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": { "const": "inventory.product.updated" },
+        "event_version": { "const": 1 },
+        "aggregate_type": { "const": "inventory_item" },
+        "producer": { "const": "inventory-service" },
+        "payload": {
+          "type": "object",
+          "required": [
+            "store_id", "product_id", "product_name", "price_paise", "currency",
+            "total_qty", "available_qty", "reserved_qty", "confirmed_qty", "is_flash_sale", "reset_epoch"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "store_id": { "type": "string" },
+            "product_id": { "type": "string" },
+            "product_name": { "type": "string" },
+            "description": { "type": "string" },
+            "price_paise": { "type": "integer", "minimum": 0 },
+            "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+            "total_qty": { "type": "integer", "minimum": 0 },
+            "available_qty": { "type": "integer", "minimum": 0 },
+            "reserved_qty": { "type": "integer", "minimum": 0 },
+            "confirmed_qty": { "type": "integer", "minimum": 0 },
+            "is_flash_sale": { "type": "boolean" },
+            "reset_epoch": { "type": "integer", "minimum": 1 },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    }
+  ]
+}

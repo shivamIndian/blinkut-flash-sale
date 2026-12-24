@@ -1,0 +1,98 @@
+groups:
+  - name: blinkut-flash-sale-alerts
+    rules:
+      - alert: InventoryOversellDetected
+        expr: inventory_oversell_count > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'CRITICAL: Inventory oversell detected'
+          description: 'inventory_oversell_count is {{ $value }} (> 0). Freeze affected SKU checkout immediately.'
+
+      - alert: CheckoutErrorRateHigh
+        expr: |
+          (
+            sum(rate(http_requests_total{service="checkout-service",status_code=~"5.."}[2m]))
+            /
+            clamp_min(sum(rate(http_requests_total{service="checkout-service"}[2m])), 0.001)
+          ) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'High checkout 5xx error rate'
+          description: 'Checkout error rate exceeded 5% over the last 2 minutes.'
+
+      - alert: CheckoutLatencyP99High
+        expr: |
+          histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service="checkout-service"}[5m])) by (le)) > 2
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Checkout p99 latency above 2s'
+          description: 'Checkout p99 latency is {{ $value }}s.'
+
+      - alert: PaymentFailureSpike
+        expr: rate(payments_total{outcome="failed"}[2m]) > 0.2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Payment failure spike detected'
+          description: 'Failed payment rate is {{ $value }}/s.'
+
+      - alert: WebhookSignatureFailuresSpike
+        expr: rate(payment_webhook_signature_failures_total[2m]) > 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Elevated invalid payment webhook signatures'
+          description: 'Possible webhook secret mismatch, clock skew, or spoofing attempt.'
+
+      - alert: OutboxLagHigh
+        expr: outbox_lag_count > 100 or outbox_oldest_age_seconds > 30
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Outbox publishing lag elevated'
+          description: 'Unpublished outbox backlog or age exceeded threshold.'
+
+      - alert: DlqMessagesDetected
+        expr: increase(dlq_messages_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Dead-letter queue messages received'
+          description: 'One or more events exhausted retries and landed in a DLQ topic.'
+
+      - alert: CatalogSequenceGapDetected
+        expr: increase(catalog_projection_gap_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Catalog projection sequence gap detected'
+          description: 'Out-of-order/missing inventory event blocked strict Catalog projection.'
+
+      - alert: GatewayRedisFallbackActive
+        expr: increase(gateway_redis_fallback_total[2m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'API Gateway fell back to local traffic controls'
+          description: 'Redis appears degraded or unreachable; local limiter is active.'
+
+      - alert: WaitingRoomQueueBacklog
+        expr: waiting_room_queue_length > 200
+        for: 2m
+        labels:
+          severity: info
+        annotations:
+          summary: 'Large flash-sale waiting-room backlog'
+          description: 'Queue length is {{ $value }}.'
