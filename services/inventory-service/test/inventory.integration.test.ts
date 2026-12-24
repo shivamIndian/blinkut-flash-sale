@@ -5,16 +5,8 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createPgPool, runMigrations, withTransaction } from '@blinkut/database';
-import {
-  GlobalHttpExceptionFilter,
-  AppMetrics,
-  createLogger,
-} from '@blinkut/observability';
-import {
-  claimProcessedEvent,
-  insertOutboxEvent,
-  publishNextOutboxBatch,
-} from '@blinkut/outbox';
+import { GlobalHttpExceptionFilter, AppMetrics, createLogger } from '@blinkut/observability';
+import { claimProcessedEvent, insertOutboxEvent, publishNextOutboxBatch } from '@blinkut/outbox';
 import { InventoryRepository } from '../src/inventory.repository';
 import { InventoryBonusService } from '../src/bonus-features';
 import { InventoryMetrics } from '../src/inventory.metrics';
@@ -352,9 +344,10 @@ describeWithDb('Inventory Service — Real PostgreSQL Correctness & Concurrency'
       if (!r.ok) throw new Error('Expected reservation to succeed');
 
       // Set slightly expired so confirm's lazy-expiry and sweeper race directly
-      await pool.query("UPDATE reservations SET expires_at = now() - interval '1 millisecond' WHERE id = $1", [
-        r.reservationId,
-      ]);
+      await pool.query(
+        "UPDATE reservations SET expires_at = now() - interval '1 millisecond' WHERE id = $1",
+        [r.reservationId],
+      );
 
       const [confirmRes, sweepRes] = await Promise.all([
         repo.confirmReservation({
@@ -365,9 +358,10 @@ describeWithDb('Inventory Service — Real PostgreSQL Correctness & Concurrency'
         repo.expireBatch(100, `sweep-${i}`),
       ]);
 
-      const row = await pool.query<{ status: string }>('SELECT status FROM reservations WHERE id = $1', [
-        r.reservationId,
-      ]);
+      const row = await pool.query<{ status: string }>(
+        'SELECT status FROM reservations WHERE id = $1',
+        [r.reservationId],
+      );
       const finalStatus = row.rows[0]?.status;
       expect(['CONFIRMED', 'EXPIRED']).toContain(finalStatus);
       expect(confirmRes.ok && sweepRes > 0).toBe(false);
@@ -412,7 +406,11 @@ describeWithDb('Inventory Service — Real PostgreSQL Correctness & Concurrency'
     const orderId = randomUUID();
     const confirms = await Promise.all(
       Array.from({ length: 10 }, () =>
-        repo.confirmReservation({ reservationId: r1.reservationId, orderId, correlationId: 'conf' }),
+        repo.confirmReservation({
+          reservationId: r1.reservationId,
+          orderId,
+          correlationId: 'conf',
+        }),
       ),
     );
     expect(confirms.every((c) => c.ok)).toBe(true);
@@ -488,7 +486,9 @@ describeWithDb('Inventory Service — Real PostgreSQL Correctness & Concurrency'
     expect(item?.available_qty).toBe(5);
     expect(item?.reserved_qty).toBe(0);
     expect(item?.version).toBe('1');
-    const outbox = await pool.query<{ cnt: string }>('SELECT COUNT(*)::text AS cnt FROM outbox_events');
+    const outbox = await pool.query<{ cnt: string }>(
+      'SELECT COUNT(*)::text AS cnt FROM outbox_events',
+    );
     expect(outbox.rows[0]?.cnt).toBe('1'); // only the seed event
     await assertAllInvariants();
   });

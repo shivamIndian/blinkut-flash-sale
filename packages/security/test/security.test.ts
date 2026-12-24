@@ -58,7 +58,10 @@ describe('@blinkut/security', () => {
       expect(ok.timestamp).toBe(nowSec);
 
       // Re-serialized JSON must NOT pass signature check
-      const reserialized = Buffer.from(JSON.stringify(JSON.parse(rawBody.toString('utf8'))), 'utf8');
+      const reserialized = Buffer.from(
+        JSON.stringify(JSON.parse(rawBody.toString('utf8'))),
+        'utf8',
+      );
       const bad = verifyWebhookSignature({
         rawBody: reserialized,
         signatureHeader: sig,

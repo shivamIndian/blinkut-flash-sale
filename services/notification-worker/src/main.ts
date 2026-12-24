@@ -146,7 +146,12 @@ class HealthAndInternalController implements OnModuleDestroy {
       useFactory: (pool: Pool) =>
         new NotificationRepository(pool, async (n) => {
           logger.info(
-            { order_id: n.orderId, user_id: n.userId, template_type: n.templateType, channel: n.channel },
+            {
+              order_id: n.orderId,
+              user_id: n.userId,
+              template_type: n.templateType,
+              channel: n.channel,
+            },
             'notification_dispatched',
           );
         }),

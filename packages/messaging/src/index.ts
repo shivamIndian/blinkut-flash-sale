@@ -8,12 +8,7 @@ import {
   type EventEnvelope,
   type HealthCheckDetail,
 } from '@blinkut/contracts';
-import {
-  Counter,
-  Gauge,
-  type Logger,
-  type Registry,
-} from '@blinkut/observability';
+import { Counter, Gauge, type Logger, type Registry } from '@blinkut/observability';
 import { getOutboxLagStats, publishNextOutboxBatch } from '@blinkut/outbox';
 
 export type { Kafka, Producer, Consumer } from 'kafkajs';
@@ -27,13 +22,48 @@ export interface TopicSpec {
 }
 
 export const TOPIC_SPECS: TopicSpec[] = [
-  { topic: KAFKA_TOPICS.INVENTORY_EVENTS, numPartitions: 6, replicationFactor: 1, partitionKey: '{store_id}:{product_id}' },
-  { topic: KAFKA_TOPICS.INVENTORY_EVENTS_DLQ, numPartitions: 3, replicationFactor: 1, partitionKey: 'original_key' },
-  { topic: KAFKA_TOPICS.ORDER_EVENTS, numPartitions: 6, replicationFactor: 1, partitionKey: '{order_id}' },
-  { topic: KAFKA_TOPICS.ORDER_EVENTS_DLQ, numPartitions: 3, replicationFactor: 1, partitionKey: 'original_key' },
-  { topic: KAFKA_TOPICS.PAYMENT_EVENTS, numPartitions: 6, replicationFactor: 1, partitionKey: '{order_id}' },
-  { topic: KAFKA_TOPICS.PAYMENT_EVENTS_DLQ, numPartitions: 3, replicationFactor: 1, partitionKey: 'original_key' },
-  { topic: KAFKA_TOPICS.NOTIFICATION_EVENTS, numPartitions: 3, replicationFactor: 1, partitionKey: '{order_id}' },
+  {
+    topic: KAFKA_TOPICS.INVENTORY_EVENTS,
+    numPartitions: 6,
+    replicationFactor: 1,
+    partitionKey: '{store_id}:{product_id}',
+  },
+  {
+    topic: KAFKA_TOPICS.INVENTORY_EVENTS_DLQ,
+    numPartitions: 3,
+    replicationFactor: 1,
+    partitionKey: 'original_key',
+  },
+  {
+    topic: KAFKA_TOPICS.ORDER_EVENTS,
+    numPartitions: 6,
+    replicationFactor: 1,
+    partitionKey: '{order_id}',
+  },
+  {
+    topic: KAFKA_TOPICS.ORDER_EVENTS_DLQ,
+    numPartitions: 3,
+    replicationFactor: 1,
+    partitionKey: 'original_key',
+  },
+  {
+    topic: KAFKA_TOPICS.PAYMENT_EVENTS,
+    numPartitions: 6,
+    replicationFactor: 1,
+    partitionKey: '{order_id}',
+  },
+  {
+    topic: KAFKA_TOPICS.PAYMENT_EVENTS_DLQ,
+    numPartitions: 3,
+    replicationFactor: 1,
+    partitionKey: 'original_key',
+  },
+  {
+    topic: KAFKA_TOPICS.NOTIFICATION_EVENTS,
+    numPartitions: 3,
+    replicationFactor: 1,
+    partitionKey: '{order_id}',
+  },
 ];
 
 export const DLQ_TOPIC_BY_SOURCE: Record<string, string> = {
@@ -373,7 +403,10 @@ export async function processMessageWithRetryAndDlq(options: {
   }
 
   const errCode =
-    lastError && typeof lastError === 'object' && 'code' in lastError && typeof lastError.code === 'string'
+    lastError &&
+    typeof lastError === 'object' &&
+    'code' in lastError &&
+    typeof lastError.code === 'string'
       ? lastError.code
       : lastError instanceof SyntaxError
         ? 'INVALID_JSON'

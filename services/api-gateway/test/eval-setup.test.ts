@@ -4,7 +4,11 @@ import request from 'supertest';
 import { GlobalHttpExceptionFilter, createLogger } from '@blinkut/observability';
 import { verifyJwt } from '@blinkut/security';
 import { GATEWAY_CONFIG, GatewayController, TRAFFIC_CONTROL } from '../src/gateway.controller';
-import { TrafficControlService, TrafficMetrics, type TrafficRedisClient } from '../src/traffic-control';
+import {
+  TrafficControlService,
+  TrafficMetrics,
+  type TrafficRedisClient,
+} from '../src/traffic-control';
 import { AppMetrics } from '@blinkut/observability';
 
 const noopRedis = {
@@ -27,7 +31,10 @@ describe('API Gateway — Eval Setup Flag & Contract', () => {
   const jwtSecret = 'gateway-test-jwt-secret-12345678';
   const internalToken = 'gateway-test-internal-token-1234';
 
-  async function buildApp(evalModeEnabled: boolean, evalSetupSecret = ''): Promise<INestApplication> {
+  async function buildApp(
+    evalModeEnabled: boolean,
+    evalSetupSecret = '',
+  ): Promise<INestApplication> {
     const moduleRef = await Test.createTestingModule({
       controllers: [GatewayController],
       providers: [

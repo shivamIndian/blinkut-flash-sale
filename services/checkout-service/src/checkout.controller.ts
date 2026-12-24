@@ -62,7 +62,9 @@ export class CheckoutController {
       throw new DomainException({
         status: HttpStatus.BAD_REQUEST,
         code: ERROR_CODES.VALIDATION_ERROR,
-        message: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+        message: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; '),
       });
     }
 
@@ -76,7 +78,11 @@ export class CheckoutController {
       traceId: ctx?.trace_id ?? null,
     });
 
-    updateLogContext({ order_id: result.body.id, reservation_id: result.body.reservation_id, user_id: userId });
+    updateLogContext({
+      order_id: result.body.id,
+      reservation_id: result.body.reservation_id,
+      user_id: userId,
+    });
     if (result.replayed) {
       res.setHeader(HTTP_HEADERS.IDEMPOTENCY_REPLAYED, 'true');
     }

@@ -45,7 +45,12 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
             resultType: 'vector',
             result:
               matchedVal !== null
-                ? [{ metric: { query }, value: [Math.floor(Date.now() / 1000), String(matchedVal)] }]
+                ? [
+                    {
+                      metric: { query },
+                      value: [Math.floor(Date.now() / 1000), String(matchedVal)],
+                    },
+                  ]
                 : [],
           },
         }),
@@ -63,9 +68,7 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
       const parsed = new URL(req.url ?? '/', 'http://127.0.0.1');
       const logql = parsed.searchParams.get('query') ?? '';
       const exactMatch = logql.match(/\|=\s*"([^"]+)"/)?.[1];
-      const filtered = exactMatch
-        ? logsList.filter((l) => l.line.includes(exactMatch))
-        : logsList;
+      const filtered = exactMatch ? logsList.filter((l) => l.line.includes(exactMatch)) : logsList;
 
       res.setHeader('content-type', 'application/json');
       res.end(
@@ -87,7 +90,12 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
     invHealthServer = http.createServer((_req, res) => {
       res.setHeader('content-type', 'application/json');
       res.statusCode = invHealthy ? 200 : 503;
-      res.end(JSON.stringify({ status: invHealthy ? 'ok' : 'error', checks: { inventory_db: { status: invHealthy ? 'ok' : 'error' } } }));
+      res.end(
+        JSON.stringify({
+          status: invHealthy ? 'ok' : 'error',
+          checks: { inventory_db: { status: invHealthy ? 'ok' : 'error' } },
+        }),
+      );
     });
     await new Promise<void>((r) => invHealthServer.listen(0, '127.0.0.1', r));
     invUrl = `http://127.0.0.1:${(invHealthServer.address() as { port: number }).port}`;
@@ -98,7 +106,10 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
       res.end(
         JSON.stringify({
           status: redisHealthy ? 'ok' : 'degraded',
-          checks: { catalog_db: { status: 'ok' }, redis: { status: redisHealthy ? 'ok' : 'error' } },
+          checks: {
+            catalog_db: { status: 'ok' },
+            redis: { status: redisHealthy ? 'ok' : 'error' },
+          },
         }),
       );
     });
@@ -141,7 +152,9 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
     promDown = true;
     lokiDown = true;
     const engine = createEngine();
-    const res = await engine.diagnoseIncident({ question: 'Why did checkout errors spike at 20:03?' });
+    const res = await engine.diagnoseIncident({
+      question: 'Why did checkout errors spike at 20:03?',
+    });
     expect(res.status).toBe('insufficient_evidence');
     expect(res.likely_root_cause).toBeNull();
     expect(res.confidence).toBe(0);
@@ -153,24 +166,36 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
     metricsMap = {
       'checkout-service': 1.8,
       'payments_total{outcome="failed"}': 2.4,
-      'gateway_redis_fallback_total': 0,
-      'outbox_lag_count': 2,
+      gateway_redis_fallback_total: 0,
+      outbox_lag_count: 2,
     };
     logsList = [
       {
         tsNs,
         service: 'payment-service',
-        line: JSON.stringify({ service: 'payment-service', correlation_id: 'corr-pay-1', trace_id: 'tr-111', msg: 'payment failed CARD_DECLINED' }),
+        line: JSON.stringify({
+          service: 'payment-service',
+          correlation_id: 'corr-pay-1',
+          trace_id: 'tr-111',
+          msg: 'payment failed CARD_DECLINED',
+        }),
       },
       {
         tsNs,
         service: 'payment-service',
-        line: JSON.stringify({ service: 'payment-service', correlation_id: 'corr-pay-2', trace_id: 'tr-222', msg: 'payment failed INSUFFICIENT_FUNDS' }),
+        line: JSON.stringify({
+          service: 'payment-service',
+          correlation_id: 'corr-pay-2',
+          trace_id: 'tr-222',
+          msg: 'payment failed INSUFFICIENT_FUNDS',
+        }),
       },
     ];
 
     const engine = createEngine();
-    const res = await engine.diagnoseIncident({ question: 'Why did checkout errors spike at 20:03?' });
+    const res = await engine.diagnoseIncident({
+      question: 'Why did checkout errors spike at 20:03?',
+    });
     expect(res.status).toBe('diagnosed');
     expect(res.likely_root_cause).toMatch(/Payment provider failure spike/i);
     expect(res.evidence.payment_failure_rate?.value).toBe(2.4);
@@ -185,7 +210,9 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
       'checkout-service': 2.5,
     };
     const engine = createEngine();
-    const res = await engine.diagnoseIncident({ question: 'Why did checkout errors spike at 20:03?' });
+    const res = await engine.diagnoseIncident({
+      question: 'Why did checkout errors spike at 20:03?',
+    });
     expect(res.status).toBe('diagnosed');
     expect(res.likely_root_cause).toMatch(/Inventory Service degradation/i);
   });
@@ -193,9 +220,9 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
   it('4. Diagnoses Redis outage and outbox/DLQ backlog from live signals', async () => {
     redisHealthy = false;
     metricsMap = {
-      'gateway_redis_fallback_total': 4.5,
-      'outbox_lag_count': 150,
-      'dlq_messages_total': 3,
+      gateway_redis_fallback_total: 4.5,
+      outbox_lag_count: 150,
+      dlq_messages_total: 3,
     };
     const engine = createEngine();
     const res = await engine.diagnoseIncident({ question: 'What is degraded right now?' });
@@ -210,12 +237,22 @@ describe('Stage 8 — AI Ops MCP Evidence-First Diagnostic Engine', () => {
       {
         tsNs: (baseNs + 2_000_000n).toString(),
         service: 'checkout-service',
-        line: JSON.stringify({ service: 'checkout-service', correlation_id: 'corr-trace-99', trace_id: 'tr-99', msg: 'order_created' }),
+        line: JSON.stringify({
+          service: 'checkout-service',
+          correlation_id: 'corr-trace-99',
+          trace_id: 'tr-99',
+          msg: 'order_created',
+        }),
       },
       {
         tsNs: baseNs.toString(),
         service: 'api-gateway',
-        line: JSON.stringify({ service: 'api-gateway', correlation_id: 'corr-trace-99', trace_id: 'tr-99', msg: 'request_received' }),
+        line: JSON.stringify({
+          service: 'api-gateway',
+          correlation_id: 'corr-trace-99',
+          trace_id: 'tr-99',
+          msg: 'request_received',
+        }),
       },
     ];
     const engine = createEngine();

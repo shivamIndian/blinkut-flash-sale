@@ -127,7 +127,11 @@ async function bootstrap(): Promise<void> {
 
   await app.listen(config.PORT, '0.0.0.0');
   logger.info(
-    { port: config.PORT, eval_mode: config.EVAL_MODE_ENABLED, admission_mode: config.ADMISSION_MODE },
+    {
+      port: config.PORT,
+      eval_mode: config.EVAL_MODE_ENABLED,
+      admission_mode: config.ADMISSION_MODE,
+    },
     'service_started',
   );
 }

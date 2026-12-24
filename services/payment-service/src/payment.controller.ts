@@ -14,12 +14,7 @@ import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { ERROR_CODES, HTTP_HEADERS } from '@blinkut/contracts';
-import {
-  Counter,
-  DomainException,
-  getLogContext,
-  type Registry,
-} from '@blinkut/observability';
+import { Counter, DomainException, getLogContext, type Registry } from '@blinkut/observability';
 import { safeEqualString, verifyWebhookSignature } from '@blinkut/security';
 import type { PaymentRepository } from './payment.repository';
 
@@ -171,7 +166,9 @@ export class PaymentController {
       throw new DomainException({
         status: HttpStatus.BAD_REQUEST,
         code: ERROR_CODES.VALIDATION_ERROR,
-        message: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+        message: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; '),
       });
     }
 
@@ -207,7 +204,9 @@ export class PaymentController {
       throw new DomainException({
         status: HttpStatus.BAD_REQUEST,
         code: ERROR_CODES.VALIDATION_ERROR,
-        message: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+        message: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; '),
       });
     }
     const { correlationId, traceId } = this.getTrace();
@@ -296,7 +295,9 @@ export class PaymentController {
       throw new DomainException({
         status: HttpStatus.BAD_REQUEST,
         code: ERROR_CODES.VALIDATION_ERROR,
-        message: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+        message: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; '),
       });
     }
     const { correlationId, traceId } = this.getTrace();

@@ -139,7 +139,12 @@ export class InventoryBonusService {
     correlationId: string;
     traceId?: string | null;
   }): Promise<
-    | (Extract<ReserveOutcome, { ok: true }> & { storeId: string; storeName: string; distanceKm: number; attemptedStores: number })
+    | (Extract<ReserveOutcome, { ok: true }> & {
+        storeId: string;
+        storeName: string;
+        distanceKm: number;
+        attemptedStores: number;
+      })
     | { ok: false; reason: 'SOLD_OUT' | 'IDEMPOTENCY_CONFLICT'; attemptedStores: number }
   > {
     const candidates = await this.findNearestStoresWithStock({
@@ -274,13 +279,22 @@ export class InventoryBonusService {
               : Math.max(10, row.total_qty);
         } else if (hoursUntilStockout !== null && hoursUntilStockout <= 1) {
           urgency = 'CRITICAL';
-          recommendedRestockQty = Math.max(0, Math.ceil(velocityPerHour * targetCoverHours - row.available_qty));
+          recommendedRestockQty = Math.max(
+            0,
+            Math.ceil(velocityPerHour * targetCoverHours - row.available_qty),
+          );
         } else if (hoursUntilStockout !== null && hoursUntilStockout <= leadTimeHours) {
           urgency = 'HIGH';
-          recommendedRestockQty = Math.max(0, Math.ceil(velocityPerHour * targetCoverHours - row.available_qty));
+          recommendedRestockQty = Math.max(
+            0,
+            Math.ceil(velocityPerHour * targetCoverHours - row.available_qty),
+          );
         } else if (hoursUntilStockout !== null && hoursUntilStockout <= targetCoverHours) {
           urgency = 'MEDIUM';
-          recommendedRestockQty = Math.max(0, Math.ceil(velocityPerHour * targetCoverHours - row.available_qty));
+          recommendedRestockQty = Math.max(
+            0,
+            Math.ceil(velocityPerHour * targetCoverHours - row.available_qty),
+          );
         }
 
         return {

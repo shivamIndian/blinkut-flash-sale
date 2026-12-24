@@ -103,7 +103,9 @@ export class CatalogRepository {
           FOR UPDATE`,
         [payload.store_id, payload.product_id],
       );
-      const currentVersion = existingRes.rows[0] ? Number(existingRes.rows[0].aggregate_version) : 0;
+      const currentVersion = existingRes.rows[0]
+        ? Number(existingRes.rows[0].aggregate_version)
+        : 0;
       const incomingVersion = envelope.aggregate_version;
 
       if (incomingVersion <= currentVersion) {
@@ -123,7 +125,12 @@ export class CatalogRepository {
         envelope.event_type === 'inventory.product.updated' &&
         (payload.reason === 'EVAL_RESET' || payload.reason === 'SEED');
 
-      if (this.strictSequence && currentVersion > 0 && !isBaselineReset && incomingVersion > currentVersion + 1) {
+      if (
+        this.strictSequence &&
+        currentVersion > 0 &&
+        !isBaselineReset &&
+        incomingVersion > currentVersion + 1
+      ) {
         // Throws inside withTransaction -> rolls back processed_events claim so retry can succeed once missing event arrives!
         throw new SequenceGapError(envelope.aggregate_id, currentVersion + 1, incomingVersion);
       }
@@ -193,8 +200,12 @@ export class CatalogRepository {
     });
   }
 
-  async getStoreProducts(storeId: string): Promise<{ products: CatalogProductDto[]; maxStaleMs: number } | null> {
-    const storeRes = await this.pool.query('SELECT 1 FROM catalog_stores WHERE store_id = $1', [storeId]);
+  async getStoreProducts(
+    storeId: string,
+  ): Promise<{ products: CatalogProductDto[]; maxStaleMs: number } | null> {
+    const storeRes = await this.pool.query('SELECT 1 FROM catalog_stores WHERE store_id = $1', [
+      storeId,
+    ]);
     if (storeRes.rowCount === 0) return null;
 
     const res = await this.pool.query<CatalogProductRow>(
@@ -236,9 +247,13 @@ export class CatalogRepository {
   /**
    * Rebuilds the entire catalog read model deterministically from an ordered event stream.
    */
-  async rebuildFromEvents(events: EventEnvelope[]): Promise<{ replayed: number; stores: string[] }> {
+  async rebuildFromEvents(
+    events: EventEnvelope[],
+  ): Promise<{ replayed: number; stores: string[] }> {
     await withTransaction(this.pool, async (client) => {
-      await client.query('TRUNCATE TABLE projection_checkpoints, processed_events, catalog_products, catalog_stores');
+      await client.query(
+        'TRUNCATE TABLE projection_checkpoints, processed_events, catalog_products, catalog_stores',
+      );
     });
 
     const sorted = [...events].sort((a, b) => {

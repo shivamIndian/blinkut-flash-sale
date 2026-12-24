@@ -216,7 +216,10 @@ export class DomainException extends HttpException {
     retryAfterSeconds?: number;
     details?: Record<string, unknown>;
   }) {
-    super({ code: options.code, message: options.message, details: options.details }, options.status);
+    super(
+      { code: options.code, message: options.message, details: options.details },
+      options.status,
+    );
     this.code = options.code;
     this.retryAfterSeconds = options.retryAfterSeconds;
     this.details = options.details;
@@ -274,7 +277,8 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
           if (!res.getHeader(HTTP_HEADERS.RETRY_AFTER)) {
             res.setHeader(HTTP_HEADERS.RETRY_AFTER, '1');
           }
-        } else if (status === HttpStatus.SERVICE_UNAVAILABLE) code = ERROR_CODES.SERVICE_UNAVAILABLE;
+        } else if (status === HttpStatus.SERVICE_UNAVAILABLE)
+          code = ERROR_CODES.SERVICE_UNAVAILABLE;
       }
     } else {
       this.logger.error({ err: exception }, 'unhandled_exception');

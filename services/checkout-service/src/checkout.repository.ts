@@ -157,7 +157,13 @@ export class CheckoutRepository {
            $1, $2, $3, $4, 'IN_PROGRESS', now() + interval '30 seconds',
            now() + ($5 || ' hours')::interval
          )`,
-        [input.userId, input.idempotencyKey, CHECKOUT_ENDPOINT, input.requestHash, String(input.ttlHours)],
+        [
+          input.userId,
+          input.idempotencyKey,
+          CHECKOUT_ENDPOINT,
+          input.requestHash,
+          String(input.ttlHours),
+        ],
       );
       return { state: 'NEW' };
     });
@@ -304,7 +310,13 @@ export class CheckoutRepository {
                 locked_until = NULL,
                 updated_at = now()
           WHERE user_id = $1 AND idempotency_key = $2 AND endpoint = $3`,
-        [updated.user_id, updated.idempotency_key, CHECKOUT_ENDPOINT, updated.id, JSON.stringify(body)],
+        [
+          updated.user_id,
+          updated.idempotency_key,
+          CHECKOUT_ENDPOINT,
+          updated.id,
+          JSON.stringify(body),
+        ],
       );
 
       return updated;
@@ -349,14 +361,7 @@ export class CheckoutRepository {
       `INSERT INTO order_state_transitions (
          order_id, from_status, to_status, reason, trigger_event_id, correlation_id
        ) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [
-        updated.id,
-        order.status,
-        toStatus,
-        reason,
-        opts.triggerEventId ?? null,
-        opts.correlationId,
-      ],
+      [updated.id, order.status, toStatus, reason, opts.triggerEventId ?? null, opts.correlationId],
     );
 
     if (opts.outboxEventType && opts.outboxPayload) {
@@ -377,7 +382,11 @@ export class CheckoutRepository {
     return updated;
   }
 
-  async claimEvent(envelope: EventEnvelope, consumerGroup: string, topic: string): Promise<boolean> {
+  async claimEvent(
+    envelope: EventEnvelope,
+    consumerGroup: string,
+    topic: string,
+  ): Promise<boolean> {
     return withTransaction(this.pool, (client) =>
       claimProcessedEvent(client, {
         eventId: envelope.event_id,

@@ -55,9 +55,19 @@ export class TelemetryClient {
     try {
       const resp = await fetch(url, { signal: AbortSignal.timeout(4_000) });
       if (!resp.ok) {
-        return { available: false, source_url: url, query: promql, samples: [], error: `HTTP ${resp.status}` };
+        return {
+          available: false,
+          source_url: url,
+          query: promql,
+          samples: [],
+          error: `HTTP ${resp.status}`,
+        };
       }
-      const body = (await resp.json()) as { status: string; data?: { result?: PromSample[] }; error?: string };
+      const body = (await resp.json()) as {
+        status: string;
+        data?: { result?: PromSample[] };
+        error?: string;
+      };
       if (body.status !== 'success') {
         return {
           available: false,
@@ -104,11 +114,19 @@ export class TelemetryClient {
     try {
       const resp = await fetch(url, { signal: AbortSignal.timeout(4_000) });
       if (!resp.ok) {
-        return { available: false, source_url: url, query: logql, entries: [], error: `HTTP ${resp.status}` };
+        return {
+          available: false,
+          source_url: url,
+          query: logql,
+          entries: [],
+          error: `HTTP ${resp.status}`,
+        };
       }
       const body = (await resp.json()) as {
         status: string;
-        data?: { result?: Array<{ stream: Record<string, string>; values: Array<[string, string]> }> };
+        data?: {
+          result?: Array<{ stream: Record<string, string>; values: Array<[string, string]> }>;
+        };
       };
       const entries: LogEntry[] = [];
       for (const stream of body.data?.result ?? []) {

@@ -25,7 +25,11 @@ function send(msg: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(msg)}\n`);
 }
 
-async function handleRequest(req: { id?: unknown; method?: string; params?: Record<string, unknown> }) {
+async function handleRequest(req: {
+  id?: unknown;
+  method?: string;
+  params?: Record<string, unknown>;
+}) {
   if (req.method === 'initialize') {
     return send({
       jsonrpc: '2.0',
@@ -44,13 +48,27 @@ async function handleRequest(req: { id?: unknown; method?: string; params?: Reco
     const name = String(req.params?.name ?? '');
     const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
     let data: unknown;
-    if (name === 'query_metrics') data = await engine.queryMetrics(args as { promql: string; time?: string });
-    else if (name === 'search_logs') data = await engine.searchLogs(args as { query: string; start?: string; end?: string; limit?: number });
+    if (name === 'query_metrics')
+      data = await engine.queryMetrics(args as { promql: string; time?: string });
+    else if (name === 'search_logs')
+      data = await engine.searchLogs(
+        args as { query: string; start?: string; end?: string; limit?: number },
+      );
     else if (name === 'get_service_health') data = await engine.getServiceHealth();
-    else if (name === 'get_trace_by_correlation_id') data = await engine.getTraceByCorrelationId(args as { correlation_id: string; start?: string; end?: string });
-    else if (name === 'diagnose_incident') data = await engine.diagnoseIncident(args as { question: string; start?: string; end?: string });
+    else if (name === 'get_trace_by_correlation_id')
+      data = await engine.getTraceByCorrelationId(
+        args as { correlation_id: string; start?: string; end?: string },
+      );
+    else if (name === 'diagnose_incident')
+      data = await engine.diagnoseIncident(
+        args as { question: string; start?: string; end?: string },
+      );
     else {
-      return send({ jsonrpc: '2.0', id: req.id, error: { code: -32601, message: `Unknown tool: ${name}` } });
+      return send({
+        jsonrpc: '2.0',
+        id: req.id,
+        error: { code: -32601, message: `Unknown tool: ${name}` },
+      });
     }
     return send({
       jsonrpc: '2.0',
@@ -59,7 +77,11 @@ async function handleRequest(req: { id?: unknown; method?: string; params?: Reco
     });
   }
   if (req.id !== undefined) {
-    return send({ jsonrpc: '2.0', id: req.id, error: { code: -32601, message: `Unsupported method: ${req.method}` } });
+    return send({
+      jsonrpc: '2.0',
+      id: req.id,
+      error: { code: -32601, message: `Unsupported method: ${req.method}` },
+    });
   }
 }
 
@@ -67,7 +89,11 @@ const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity 
 rl.on('line', (line) => {
   if (!line.trim()) return;
   try {
-    const parsed = JSON.parse(line) as { id?: unknown; method?: string; params?: Record<string, unknown> };
+    const parsed = JSON.parse(line) as {
+      id?: unknown;
+      method?: string;
+      params?: Record<string, unknown>;
+    };
     void handleRequest(parsed);
   } catch {
     // Ignore malformed stdin frames

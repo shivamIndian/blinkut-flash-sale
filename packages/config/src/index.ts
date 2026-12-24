@@ -30,7 +30,9 @@ export const ApiGatewayEnvSchema = BaseEnvSchema.extend({
   INVENTORY_SERVICE_URL: z.string().url(),
   CHECKOUT_SERVICE_URL: z.string().url(),
   PAYMENT_SERVICE_URL: z.string().url(),
-  ADMISSION_MODE: z.enum(['strict', 'eval_bypass_waiting_room']).default('eval_bypass_waiting_room'),
+  ADMISSION_MODE: z
+    .enum(['strict', 'eval_bypass_waiting_room'])
+    .default('eval_bypass_waiting_room'),
   RATE_LIMIT_MAX_REQUESTS: intFromEnv(120, 1),
   RATE_LIMIT_WINDOW_SEC: intFromEnv(60, 1),
   ADMISSION_MAX_INFLIGHT: intFromEnv(50, 1),

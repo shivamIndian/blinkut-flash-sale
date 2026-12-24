@@ -255,7 +255,14 @@ describe('Stage 7 — Traffic Management, Waiting Room & Catalog Isolation', () 
     catServer = http.createServer((_req, res) => {
       res.setHeader('content-type', 'application/json');
       res.statusCode = 200;
-      res.end(JSON.stringify({ store_id: 'store-1', products: [], served_from: 'catalog_db', read_model_stale_ms: 1500 }));
+      res.end(
+        JSON.stringify({
+          store_id: 'store-1',
+          products: [],
+          served_from: 'catalog_db',
+          read_model_stale_ms: 1500,
+        }),
+      );
     });
     await new Promise<void>((r) => catServer.listen(0, '127.0.0.1', r));
     const catAddr = catServer.address() as { port: number };
@@ -297,7 +304,10 @@ describe('Stage 7 — Traffic Management, Waiting Room & Catalog Isolation', () 
   it('2. Concurrency admission control caps in-flight requests and releases leases cleanly', async () => {
     invDelayMs = 150;
     const redis = new AtomicInMemoryRedis();
-    const { app } = await createGateway(redis, { admissionMaxInflight: 2, rateLimitMaxRequests: 100 });
+    const { app } = await createGateway(redis, {
+      admissionMaxInflight: 2,
+      rateLimitMaxRequests: 100,
+    });
     try {
       const results = await Promise.all(
         Array.from({ length: 8 }, (_, i) =>
@@ -329,7 +339,10 @@ describe('Stage 7 — Traffic Management, Waiting Room & Catalog Isolation', () 
 
   it('3. Real FIFO waiting room genuinely gates POST /api/cart/reserve in strict mode', async () => {
     const redis = new AtomicInMemoryRedis();
-    const { app } = await createGateway(redis, { admissionMode: 'strict', waitingRoomActiveCap: 1 });
+    const { app } = await createGateway(redis, {
+      admissionMode: 'strict',
+      waitingRoomActiveCap: 1,
+    });
     try {
       // User 1 gets admitted automatically (slot 1/1)
       const u1Res = await request(app.getHttpServer())
@@ -423,7 +436,9 @@ describe('Stage 7 — Traffic Management, Waiting Room & Catalog Isolation', () 
 
       // Redis down -> Catalog still 200 OK, AND Gateway falls back to local rate limiter (still returns 429!)
       redis.failAll = true;
-      expect((await request(app.getHttpServer()).get('/api/stores/store-1/products')).status).toBe(200);
+      expect((await request(app.getHttpServer()).get('/api/stores/store-1/products')).status).toBe(
+        200,
+      );
 
       const s1 = await request(app.getHttpServer())
         .post('/api/cart/reserve')

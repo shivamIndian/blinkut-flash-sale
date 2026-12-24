@@ -364,7 +364,11 @@ export class PaymentRepository {
     reason: string;
     correlationId: string;
     traceId?: string | null;
-  }): Promise<{ status: 'REFUNDED' | 'VOIDED'; compensationType: 'REFUND' | 'VOID'; alreadyCompensated: boolean } | null> {
+  }): Promise<{
+    status: 'REFUNDED' | 'VOIDED';
+    compensationType: 'REFUND' | 'VOID';
+    alreadyCompensated: boolean;
+  } | null> {
     return withTransaction(this.pool, async (client) => {
       const sel = await client.query<PaymentRecord>(
         'SELECT * FROM payments WHERE id = $1 FOR UPDATE',

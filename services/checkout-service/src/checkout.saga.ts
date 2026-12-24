@@ -200,13 +200,19 @@ export class CheckoutSagaService {
   /**
    * Idempotent handler for payment.events (called by Redpanda consumer or internal relay).
    */
-  async handlePaymentEvent(envelope: EventEnvelope): Promise<{ processed: boolean; status?: string }> {
+  async handlePaymentEvent(
+    envelope: EventEnvelope,
+  ): Promise<{ processed: boolean; status?: string }> {
     const claimed = await this.repo.claimEvent(envelope, 'checkout-saga', 'payment.events');
     if (!claimed) {
       return { processed: false };
     }
 
-    const payload = envelope.payload as { order_id?: string; payment_id?: string; failure_code?: string };
+    const payload = envelope.payload as {
+      order_id?: string;
+      payment_id?: string;
+      failure_code?: string;
+    };
     const orderId = payload.order_id;
     if (!orderId) return { processed: true };
 
@@ -459,9 +465,15 @@ export class CheckoutSagaService {
     const timedOut = await this.repo.findTimedOutPendingOrders(50);
     for (const order of timedOut) {
       const corr = order.correlation_id;
-      await this.repo.transitionOrderState(order.id, ['PAYMENT_PENDING'], 'RECONCILING', 'PAYMENT_TIMEOUT_DEADLINE', {
-        correlationId: corr,
-      });
+      await this.repo.transitionOrderState(
+        order.id,
+        ['PAYMENT_PENDING'],
+        'RECONCILING',
+        'PAYMENT_TIMEOUT_DEADLINE',
+        {
+          correlationId: corr,
+        },
+      );
 
       const payResp = await fetch(
         `${this.cfg.paymentServiceUrl}/internal/payments/by-key/${encodeURIComponent(order.payment_idempotency_key)}`,
@@ -475,11 +487,14 @@ export class CheckoutSagaService {
         } else if (pay.status === 'FAILED') {
           await this.advanceOnPaymentFailed(order.id, 'PAYMENT_FAILED', null, corr);
         } else {
-          await fetch(`${this.cfg.paymentServiceUrl}/internal/payments/${encodeURIComponent(pay.id)}/timeout`, {
-            method: 'POST',
-            headers: this.internalHeaders(corr),
-            signal: AbortSignal.timeout(5_000),
-          });
+          await fetch(
+            `${this.cfg.paymentServiceUrl}/internal/payments/${encodeURIComponent(pay.id)}/timeout`,
+            {
+              method: 'POST',
+              headers: this.internalHeaders(corr),
+              signal: AbortSignal.timeout(5_000),
+            },
+          );
           await fetch(
             `${this.cfg.inventoryServiceUrl}/internal/reservations/${encodeURIComponent(order.reservation_id)}/release`,
             {
@@ -489,18 +504,24 @@ export class CheckoutSagaService {
               signal: AbortSignal.timeout(5_000),
             },
           );
-          await this.repo.transitionOrderState(order.id, ['RECONCILING'], 'TIMED_OUT', 'PAYMENT_TIMEOUT', {
-            correlationId: corr,
-            failureReason: 'PAYMENT_TIMEOUT',
-            outboxEventType: 'order.timed_out',
-            outboxPayload: (o) => ({
-              order_id: o.id,
-              user_id: o.user_id,
-              reservation_id: o.reservation_id,
-              payment_id: pay.id,
-              timed_out_at: new Date().toISOString(),
-            }),
-          });
+          await this.repo.transitionOrderState(
+            order.id,
+            ['RECONCILING'],
+            'TIMED_OUT',
+            'PAYMENT_TIMEOUT',
+            {
+              correlationId: corr,
+              failureReason: 'PAYMENT_TIMEOUT',
+              outboxEventType: 'order.timed_out',
+              outboxPayload: (o) => ({
+                order_id: o.id,
+                user_id: o.user_id,
+                reservation_id: o.reservation_id,
+                payment_id: pay.id,
+                timed_out_at: new Date().toISOString(),
+              }),
+            },
+          );
         }
         handled++;
       }
@@ -512,10 +533,20 @@ export class CheckoutSagaService {
         await this.completePaymentInitiation(order, order.correlation_id, order.trace_id);
         handled++;
       } else if (order.status === 'CONFIRMING_INVENTORY') {
-        await this.advanceOnPaymentSucceeded(order.id, order.payment_id, null, order.correlation_id);
+        await this.advanceOnPaymentSucceeded(
+          order.id,
+          order.payment_id,
+          null,
+          order.correlation_id,
+        );
         handled++;
       } else if (order.status === 'RELEASING_INVENTORY') {
-        await this.advanceOnPaymentFailed(order.id, order.failure_reason ?? 'RETRY_RELEASE', null, order.correlation_id);
+        await this.advanceOnPaymentFailed(
+          order.id,
+          order.failure_reason ?? 'RETRY_RELEASE',
+          null,
+          order.correlation_id,
+        );
         handled++;
       } else if (order.status === 'COMPENSATING_REFUND') {
         await this.compensateRefund(

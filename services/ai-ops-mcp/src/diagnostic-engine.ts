@@ -16,9 +16,17 @@ export interface IncidentDiagnosis {
   status: 'diagnosed' | 'inconclusive' | 'insufficient_evidence';
   question: string;
   observed_time_range: { start: string; end: string };
-  evidence: Record<string, { value: number | null; available: boolean; query: string; error?: string }>;
+  evidence: Record<
+    string,
+    { value: number | null; available: boolean; query: string; error?: string }
+  >;
   service_health: ServiceHealthItem[];
-  log_examples: Array<{ timestamp: string; service?: string; correlation_id?: string; line: string }>;
+  log_examples: Array<{
+    timestamp: string;
+    service?: string;
+    correlation_id?: string;
+    line: string;
+  }>;
   related_traces: string[];
   likely_root_cause: string | null;
   alternative_causes: string[];
@@ -51,13 +59,24 @@ function maxSample(res: PromQueryResult): number | null {
   return best === -Infinity ? null : Number(best.toFixed(4));
 }
 
-function resolveTimeWindow(question: string, start?: string, end?: string): { start: string; end: string } {
+function resolveTimeWindow(
+  question: string,
+  start?: string,
+  end?: string,
+): { start: string; end: string } {
   if (start && end) return { start, end };
   const hhmm = question.match(/\b(\d{1,2}):(\d{2})\b/);
   if (hhmm && hhmm[1] && hhmm[2]) {
     const now = new Date();
     const target = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), Number(hhmm[1]), Number(hhmm[2]), 0),
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        Number(hhmm[1]),
+        Number(hhmm[2]),
+        0,
+      ),
     );
     return {
       start: new Date(target.getTime() - 5 * 60_000).toISOString(),
@@ -161,14 +180,19 @@ export class DiagnosticEngine {
     };
 
     const entries = await Promise.all(
-      Object.entries(metricQueries).map(async ([k, q]) => [k, await this.telemetry.queryPrometheus(q, window.end)] as const),
+      Object.entries(metricQueries).map(
+        async ([k, q]) => [k, await this.telemetry.queryPrometheus(q, window.end)] as const,
+      ),
     );
     const [logsRes, health] = await Promise.all([
-      this.telemetry.queryLoki('{service=~".+"} |~ "(?i)(error|fail|timeout|unavailable|REDIS|DLQ|SEQUENCE_GAP)"', {
-        startIso: window.start,
-        endIso: window.end,
-        limit: 40,
-      }),
+      this.telemetry.queryLoki(
+        '{service=~".+"} |~ "(?i)(error|fail|timeout|unavailable|REDIS|DLQ|SEQUENCE_GAP)"',
+        {
+          startIso: window.start,
+          endIso: window.end,
+          limit: 40,
+        },
+      ),
       this.telemetry.getServiceHealth(),
     ]);
 
@@ -178,9 +202,10 @@ export class DiagnosticEngine {
 
     for (const [k, res] of entries) {
       if (res.available) anyPromAvailable = true;
-      const val = k.includes('latency') || k.includes('oldest') || k.includes('max')
-        ? maxSample(res)
-        : sumSamples(res);
+      const val =
+        k.includes('latency') || k.includes('oldest') || k.includes('max')
+          ? maxSample(res)
+          : sumSamples(res);
       if (val !== null) anyMetricValue = true;
       evidence[k] = {
         value: val,
@@ -193,7 +218,8 @@ export class DiagnosticEngine {
     const logExamples = logsRes.entries.slice(0, 10).map((e) => ({
       timestamp: e.timestamp_iso,
       service: typeof e.parsed?.service === 'string' ? e.parsed.service : e.labels.service,
-      correlation_id: typeof e.parsed?.correlation_id === 'string' ? e.parsed.correlation_id : undefined,
+      correlation_id:
+        typeof e.parsed?.correlation_id === 'string' ? e.parsed.correlation_id : undefined,
       line: e.line,
     }));
 
@@ -208,8 +234,10 @@ export class DiagnosticEngine {
     const uncertaintyNotes: string[] = [];
     if (!anyPromAvailable) uncertaintyNotes.push('Prometheus backend was unreachable.');
     if (!logsRes.available) uncertaintyNotes.push('Loki backend was unreachable.');
-    if (anyPromAvailable && !anyMetricValue) uncertaintyNotes.push('Prometheus returned zero matching samples for this time window.');
-    if (logsRes.available && logsRes.entries.length === 0) uncertaintyNotes.push('Loki returned zero matching error log lines for this time window.');
+    if (anyPromAvailable && !anyMetricValue)
+      uncertaintyNotes.push('Prometheus returned zero matching samples for this time window.');
+    if (logsRes.available && logsRes.entries.length === 0)
+      uncertaintyNotes.push('Loki returned zero matching error log lines for this time window.');
 
     // Anti-fabrication gate: NEVER invent a diagnosis without actual telemetry evidence!
     if (!anyMetricValue && logsRes.entries.length === 0) {
@@ -254,7 +282,9 @@ export class DiagnosticEngine {
         score: (payFailRate > 0.1 ? 65 : 25) + Math.min(25, payLogs * 8),
         supporting_evidence: [
           `payment_failure_rate=${payFailRate}/s`,
-          ...(val('checkout_error_rate') > 0 ? [`checkout_error_rate=${val('checkout_error_rate')}/s`] : []),
+          ...(val('checkout_error_rate') > 0
+            ? [`checkout_error_rate=${val('checkout_error_rate')}/s`]
+            : []),
           ...(payLogs > 0 ? [`${payLogs} matching payment error log lines`] : []),
         ],
       });
@@ -283,7 +313,8 @@ export class DiagnosticEngine {
     if (redisFallback > 0 || redisDegraded || redisLogHits >= 2) {
       hypotheses.push({
         cause: `Redis unavailability causing gateway fallback & cache misses (fallback_rate=${redisFallback}/s, redis_degraded=${redisDegraded}).`,
-        score: (redisDegraded ? 60 : 0) + (redisFallback > 0 ? 45 : 0) + Math.min(20, redisLogHits * 5),
+        score:
+          (redisDegraded ? 60 : 0) + (redisFallback > 0 ? 45 : 0) + Math.min(20, redisLogHits * 5),
         supporting_evidence: [
           `redis_fallback_rate=${redisFallback}/s`,
           ...(redisDegraded ? ['Redis dependency check failed in /health/ready'] : []),
@@ -353,8 +384,11 @@ export class DiagnosticEngine {
       };
     }
 
-    const totalSources = (anyPromAvailable ? 1 : 0) + (logsRes.available ? 1 : 0) + (health.length > 0 ? 1 : 0);
-    const confidence = Number(Math.min(0.95, 0.35 + (top.score / 150) * 0.4 + (totalSources / 3) * 0.2).toFixed(2));
+    const totalSources =
+      (anyPromAvailable ? 1 : 0) + (logsRes.available ? 1 : 0) + (health.length > 0 ? 1 : 0);
+    const confidence = Number(
+      Math.min(0.95, 0.35 + (top.score / 150) * 0.4 + (totalSources / 3) * 0.2).toFixed(2),
+    );
 
     return {
       status: 'diagnosed',
@@ -369,7 +403,13 @@ export class DiagnosticEngine {
       confidence,
       uncertainty_notes: uncertaintyNotes,
       recommended_steps: [
-        `Inspect correlation IDs / traces from log_examples (${logExamples.slice(0, 3).map((l) => l.correlation_id).filter(Boolean).join(', ') || 'see logs'}).`,
+        `Inspect correlation IDs / traces from log_examples (${
+          logExamples
+            .slice(0, 3)
+            .map((l) => l.correlation_id)
+            .filter(Boolean)
+            .join(', ') || 'see logs'
+        }).`,
         'Check /health/ready for any degraded or unreachable service listed above.',
         'Verify alert rules and recent config/deployment changes matching the observed time range.',
       ],
@@ -424,7 +464,8 @@ export const MCP_TOOL_DEFINITIONS = [
   },
   {
     name: 'diagnose_incident',
-    description: 'Correlate real Prometheus metrics, Loki logs, and service health to diagnose an incident without fabrication.',
+    description:
+      'Correlate real Prometheus metrics, Loki logs, and service health to diagnose an incident without fabrication.',
     inputSchema: {
       type: 'object',
       required: ['question'],

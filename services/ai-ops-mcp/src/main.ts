@@ -1,5 +1,16 @@
 import 'reflect-metadata';
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Inject, Module, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Module,
+  Param,
+  Post,
+} from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { z } from 'zod';
 import { AiOpsMcpEnvSchema, loadConfig } from '@blinkut/config';
@@ -58,15 +69,32 @@ class AiOpsController {
   @HttpCode(HttpStatus.OK)
   async invokeTool(@Param('name') name: string, @Body() body: unknown) {
     if (name === 'query_metrics') {
-      const parsed = z.object({ promql: z.string().min(1), time: z.string().optional() }).safeParse(body);
-      if (!parsed.success) throw new DomainException({ status: 400, code: ERROR_CODES.VALIDATION_ERROR, message: parsed.error.message });
+      const parsed = z
+        .object({ promql: z.string().min(1), time: z.string().optional() })
+        .safeParse(body);
+      if (!parsed.success)
+        throw new DomainException({
+          status: 400,
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: parsed.error.message,
+        });
       return this.engine.queryMetrics(parsed.data);
     }
     if (name === 'search_logs') {
       const parsed = z
-        .object({ query: z.string().min(1), start: z.string().optional(), end: z.string().optional(), limit: z.number().int().min(1).max(500).optional() })
+        .object({
+          query: z.string().min(1),
+          start: z.string().optional(),
+          end: z.string().optional(),
+          limit: z.number().int().min(1).max(500).optional(),
+        })
         .safeParse(body);
-      if (!parsed.success) throw new DomainException({ status: 400, code: ERROR_CODES.VALIDATION_ERROR, message: parsed.error.message });
+      if (!parsed.success)
+        throw new DomainException({
+          status: 400,
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: parsed.error.message,
+        });
       return this.engine.searchLogs(parsed.data);
     }
     if (name === 'get_service_health') {
@@ -74,19 +102,41 @@ class AiOpsController {
     }
     if (name === 'get_trace_by_correlation_id') {
       const parsed = z
-        .object({ correlation_id: z.string().min(1), start: z.string().optional(), end: z.string().optional() })
+        .object({
+          correlation_id: z.string().min(1),
+          start: z.string().optional(),
+          end: z.string().optional(),
+        })
         .safeParse(body);
-      if (!parsed.success) throw new DomainException({ status: 400, code: ERROR_CODES.VALIDATION_ERROR, message: parsed.error.message });
+      if (!parsed.success)
+        throw new DomainException({
+          status: 400,
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: parsed.error.message,
+        });
       return this.engine.getTraceByCorrelationId(parsed.data);
     }
     if (name === 'diagnose_incident') {
       const parsed = z
-        .object({ question: z.string().min(1), start: z.string().optional(), end: z.string().optional() })
+        .object({
+          question: z.string().min(1),
+          start: z.string().optional(),
+          end: z.string().optional(),
+        })
         .safeParse(body);
-      if (!parsed.success) throw new DomainException({ status: 400, code: ERROR_CODES.VALIDATION_ERROR, message: parsed.error.message });
+      if (!parsed.success)
+        throw new DomainException({
+          status: 400,
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: parsed.error.message,
+        });
       return this.engine.diagnoseIncident(parsed.data);
     }
-    throw new DomainException({ status: 404, code: ERROR_CODES.NOT_FOUND, message: `Unknown MCP tool: ${name}` });
+    throw new DomainException({
+      status: 404,
+      code: ERROR_CODES.NOT_FOUND,
+      message: `Unknown MCP tool: ${name}`,
+    });
   }
 }
 

@@ -29,7 +29,11 @@ import {
   PaymentController,
   PaymentMetrics,
 } from '../../payment-service/src/payment.controller';
-import { GATEWAY_CONFIG, GatewayController, TRAFFIC_CONTROL } from '../../api-gateway/src/gateway.controller';
+import {
+  GATEWAY_CONFIG,
+  GatewayController,
+  TRAFFIC_CONTROL,
+} from '../../api-gateway/src/gateway.controller';
 import {
   TrafficControlService,
   TrafficMetrics,
@@ -73,7 +77,10 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
   let chkUrl: string;
   let gwUrl: string;
 
-  async function startServiceApp(moduleMeta: Parameters<typeof Test.createTestingModule>[0], rawBody = false) {
+  async function startServiceApp(
+    moduleMeta: Parameters<typeof Test.createTestingModule>[0],
+    rawBody = false,
+  ) {
     const mod = await Test.createTestingModule(moduleMeta).compile();
     const app = mod.createNestApplication({ rawBody });
     app.useGlobalFilters(new GlobalHttpExceptionFilter(createLogger('e2e', 'silent')));
@@ -142,7 +149,11 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
     chkPool = createPgPool({ connectionString: CHK_DB!, max: 15 });
     payPool = createPgPool({ connectionString: PAY_DB!, max: 15 });
 
-    await runMigrations(invPool, path.resolve(__dirname, '../../inventory-service/migrations'), 'up');
+    await runMigrations(
+      invPool,
+      path.resolve(__dirname, '../../inventory-service/migrations'),
+      'up',
+    );
     await runMigrations(chkPool, path.resolve(__dirname, '../migrations'), 'up');
     await runMigrations(payPool, path.resolve(__dirname, '../../payment-service/migrations'), 'up');
 
@@ -161,7 +172,11 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
         { provide: INVENTORY_METRICS, useValue: invMetrics },
         {
           provide: INVENTORY_SETTINGS,
-          useValue: { internalServiceToken: INTERNAL_TOKEN, reservationTtlSeconds: 300, maxReservationQty: 10 },
+          useValue: {
+            internalServiceToken: INTERNAL_TOKEN,
+            reservationTtlSeconds: 300,
+            maxReservationQty: 10,
+          },
         },
       ],
     });
@@ -368,9 +383,10 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
     const orderId = chkRes.body.id as string;
     const paymentId = chkRes.body.payment_id as string;
 
-    await chkPool.query("UPDATE orders SET payment_timeout_at = now() - interval '5 seconds' WHERE id = $1", [
-      orderId,
-    ]);
+    await chkPool.query(
+      "UPDATE orders SET payment_timeout_at = now() - interval '5 seconds' WHERE id = $1",
+      [orderId],
+    );
     const handled = await saga.reconcileBatch(5);
     expect(handled).toBeGreaterThanOrEqual(1);
 
@@ -407,8 +423,12 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
     expect(replay.status).toBe(200);
     expect(replay.headers['idempotency-replayed']).toBe('true');
 
-    const ordersCount = await chkPool.query<{ cnt: string }>('SELECT COUNT(*)::text AS cnt FROM orders');
-    const payCount = await payPool.query<{ cnt: string }>('SELECT COUNT(*)::text AS cnt FROM payments');
+    const ordersCount = await chkPool.query<{ cnt: string }>(
+      'SELECT COUNT(*)::text AS cnt FROM orders',
+    );
+    const payCount = await payPool.query<{ cnt: string }>(
+      'SELECT COUNT(*)::text AS cnt FROM payments',
+    );
     expect(ordersCount.rows[0]?.cnt).toBe('1');
     expect(payCount.rows[0]?.cnt).toBe('1');
 
@@ -447,9 +467,13 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
     expect((await sendSignedWebhook(payload, { ts: oldTs })).status).toBe(401);
 
     // 10 concurrent identical signed webhooks -> all 200 OK, exactly 1 transition
-    const responses = await Promise.all(Array.from({ length: 10 }, () => sendSignedWebhook(payload)));
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, () => sendSignedWebhook(payload)),
+    );
     expect(responses.every((r) => r.status === 200)).toBe(true);
-    const bodies = (await Promise.all(responses.map((r) => r.json()))) as Array<{ duplicate: boolean }>;
+    const bodies = (await Promise.all(responses.map((r) => r.json()))) as Array<{
+      duplicate: boolean;
+    }>;
     expect(bodies.filter((b) => !b.duplicate).length).toBe(1);
     expect(bodies.filter((b) => b.duplicate).length).toBe(9);
 
@@ -475,9 +499,10 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
     const paymentId = chkRes.body.payment_id as string;
 
     // Expire reservation before webhook arrives
-    await invPool.query("UPDATE reservations SET expires_at = now() - interval '5 seconds' WHERE id = $1", [
-      reservationId,
-    ]);
+    await invPool.query(
+      "UPDATE reservations SET expires_at = now() - interval '5 seconds' WHERE id = $1",
+      [reservationId],
+    );
     expect(await invRepo.expireBatch(10)).toBe(1);
 
     // Late payment.succeeded arrives!
@@ -564,9 +589,10 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
     expect(crashedOrder.status).toBe('INITIATED');
 
     // Age updated_at past recovery threshold and run reconciler (simulating restarted service)
-    await chkPool.query("UPDATE orders SET updated_at = now() - interval '10 seconds' WHERE id = $1", [
-      crashedOrder.id,
-    ]);
+    await chkPool.query(
+      "UPDATE orders SET updated_at = now() - interval '10 seconds' WHERE id = $1",
+      [crashedOrder.id],
+    );
     await saga.reconcileBatch(5);
 
     const recovered = await chkRepo.getOrderById(crashedOrder.id);
@@ -585,7 +611,9 @@ describeE2E('Stage 5 — End-to-End Checkout Saga & Payment Integration (Real Po
     await relayPaymentOutbox();
 
     expect((await chkRepo.getOrderById(crashedOrder.id))?.status).toBe('CONFIRMED');
-    const payCount = await payPool.query<{ cnt: string }>('SELECT COUNT(*)::text AS cnt FROM payments');
+    const payCount = await payPool.query<{ cnt: string }>(
+      'SELECT COUNT(*)::text AS cnt FROM payments',
+    );
     expect(payCount.rows[0]?.cnt).toBe('1');
     expect((await invRepo.verifyInvariants()).ok).toBe(true);
   });

@@ -13,7 +13,10 @@ export interface SpanRecord {
   attributes: Record<string, string | number | boolean>;
 }
 
-const activeExporters = new Map<string, { endpoint: string; queue: SpanRecord[]; timer?: NodeJS.Timeout }>();
+const activeExporters = new Map<
+  string,
+  { endpoint: string; queue: SpanRecord[]; timer?: NodeJS.Timeout }
+>();
 
 export function generateSpanId(): string {
   return randomBytes(8).toString('hex');

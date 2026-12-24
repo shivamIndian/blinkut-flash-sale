@@ -121,7 +121,12 @@ export function verifyWebhookSignature(options: {
     else if (k === 'v1') sigHex = v;
   }
 
-  if (!timestampStr || !sigHex || !/^\d+$/.test(timestampStr) || !/^[0-9a-fA-F]{64}$/.test(sigHex)) {
+  if (
+    !timestampStr ||
+    !sigHex ||
+    !/^\d+$/.test(timestampStr) ||
+    !/^[0-9a-fA-F]{64}$/.test(sigHex)
+  ) {
     return { valid: false, reason: 'Malformed X-Signature header' };
   }
 

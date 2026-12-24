@@ -166,17 +166,18 @@ export class TrafficControlService {
   async checkRateLimit(scope: string): Promise<{ allowed: boolean; retryAfterSec: number }> {
     const windowMs = this.cfg.rateLimitWindowSec * 1000;
     try {
-      const res = (await this.redis.eval(
-        RATE_LIMIT_LUA,
-        1,
-        this.rateKey(scope),
-        windowMs,
-      )) as [number, number];
+      const res = (await this.redis.eval(RATE_LIMIT_LUA, 1, this.rateKey(scope), windowMs)) as [
+        number,
+        number,
+      ];
       const count = Number(res[0]);
       const pttl = Number(res[1]);
       if (count > this.cfg.rateLimitMaxRequests) {
         this.metrics.rateLimitShedTotal.inc();
-        return { allowed: false, retryAfterSec: Math.max(1, Math.ceil(Math.max(pttl, 1000) / 1000)) };
+        return {
+          allowed: false,
+          retryAfterSec: Math.max(1, Math.ceil(Math.max(pttl, 1000) / 1000)),
+        };
       }
       return { allowed: true, retryAfterSec: 0 };
     } catch {
@@ -190,7 +191,10 @@ export class TrafficControlService {
       existing.count++;
       if (existing.count > this.cfg.rateLimitMaxRequests) {
         this.metrics.rateLimitShedTotal.inc();
-        return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+        return {
+          allowed: false,
+          retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+        };
       }
       return { allowed: true, retryAfterSec: 0 };
     }
@@ -233,7 +237,11 @@ export class TrafficControlService {
     }
   }
 
-  async releaseAdmissionLease(storeId: string, productId: string, mode: 'redis' | 'local'): Promise<void> {
+  async releaseAdmissionLease(
+    storeId: string,
+    productId: string,
+    mode: 'redis' | 'local',
+  ): Promise<void> {
     if (mode === 'local') {
       const sku = this.skuKey(storeId, productId);
       const next = Math.max(0, (this.localInflight.get(sku) ?? 1) - 1);
@@ -242,7 +250,9 @@ export class TrafficControlService {
       return;
     }
     try {
-      const next = Number(await this.redis.eval(RELEASE_LEASE_LUA, 1, this.admKey(storeId, productId)));
+      const next = Number(
+        await this.redis.eval(RELEASE_LEASE_LUA, 1, this.admKey(storeId, productId)),
+      );
       this.metrics.admissionInflight.set(next);
     } catch {
       this.metrics.redisFallbackTotal.inc();
@@ -268,7 +278,9 @@ export class TrafficControlService {
       if (!nextUser) break;
       await this.redis.zrem(queueKey, nextUser);
       const token = randomUUID();
-      const expiresAt = new Date(Date.now() + this.cfg.waitingRoomPermitTtlSec * 1000).toISOString();
+      const expiresAt = new Date(
+        Date.now() + this.cfg.waitingRoomPermitTtlSec * 1000,
+      ).toISOString();
       await this.redis.set(
         this.wrPermitKey(storeId, productId, nextUser),
         JSON.stringify({ token, expiresAt }),
@@ -309,11 +321,18 @@ export class TrafficControlService {
       });
       this.metrics.waitingRoomAdmittedTotal.inc();
     }
-    this.metrics.waitingRoomQueueLength.set({ store_id: storeId, product_id: productId }, queue.length);
+    this.metrics.waitingRoomQueueLength.set(
+      { store_id: storeId, product_id: productId },
+      queue.length,
+    );
     return queue.length;
   }
 
-  async joinWaitingRoom(storeId: string, productId: string, userId: string): Promise<WaitingRoomStatus> {
+  async joinWaitingRoom(
+    storeId: string,
+    productId: string,
+    userId: string,
+  ): Promise<WaitingRoomStatus> {
     try {
       const existingRaw = await this.redis.get(this.wrPermitKey(storeId, productId, userId));
       if (existingRaw) {
@@ -391,7 +410,11 @@ export class TrafficControlService {
     }
   }
 
-  async getWaitingRoomStatus(storeId: string, productId: string, userId: string): Promise<WaitingRoomStatus> {
+  async getWaitingRoomStatus(
+    storeId: string,
+    productId: string,
+    userId: string,
+  ): Promise<WaitingRoomStatus> {
     try {
       const qLen = await this.reapAndPromoteRedis(storeId, productId);
       const raw = await this.redis.get(this.wrPermitKey(storeId, productId, userId));

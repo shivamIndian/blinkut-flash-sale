@@ -128,7 +128,8 @@ class HealthController implements OnModuleDestroy {
     {
       provide: CATALOG_CACHE,
       inject: [REDIS_CLIENT],
-      useFactory: (redis: Redis) => new CatalogCache(redis, config.CATALOG_CACHE_TTL_SEC, cacheMetrics),
+      useFactory: (redis: Redis) =>
+        new CatalogCache(redis, config.CATALOG_CACHE_TTL_SEC, cacheMetrics),
     },
     {
       provide: CATALOG_INTERNAL_TOKEN,
@@ -173,7 +174,10 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   await app.listen(config.PORT, '0.0.0.0');
-  logger.info({ port: config.PORT, cache_ttl_sec: config.CATALOG_CACHE_TTL_SEC }, 'service_started');
+  logger.info(
+    { port: config.PORT, cache_ttl_sec: config.CATALOG_CACHE_TTL_SEC },
+    'service_started',
+  );
 }
 
 void bootstrap().catch((err: unknown) => {

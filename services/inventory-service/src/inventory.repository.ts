@@ -290,14 +290,14 @@ export class InventoryRepository {
         saved = ins.rows[0]!;
       } else {
         // Delete child records strictly for this SKU (cascade clears reservation_idempotency)
-        await client.query(
-          'DELETE FROM inventory_ledger WHERE store_id = $1 AND product_id = $2',
-          [input.storeId, input.productId],
-        );
-        await client.query(
-          'DELETE FROM reservations WHERE store_id = $1 AND product_id = $2',
-          [input.storeId, input.productId],
-        );
+        await client.query('DELETE FROM inventory_ledger WHERE store_id = $1 AND product_id = $2', [
+          input.storeId,
+          input.productId,
+        ]);
+        await client.query('DELETE FROM reservations WHERE store_id = $1 AND product_id = $2', [
+          input.storeId,
+          input.productId,
+        ]);
         const upd = await client.query<InventoryItemRecord>(
           `UPDATE inventory_items
               SET total_qty = $3,
@@ -648,7 +648,13 @@ export class InventoryRepository {
       const row = sel.rows[0];
       if (!row) return null;
       if (row.is_expired) {
-        const expired = await this.expireLockedReservation(client, row, 'LAZY', correlationId, traceId);
+        const expired = await this.expireLockedReservation(
+          client,
+          row,
+          'LAZY',
+          correlationId,
+          traceId,
+        );
         return { ...expired, price_paise: row.price_paise, currency: row.currency.trim() };
       }
       const { is_expired: _ignored, ...record } = row;

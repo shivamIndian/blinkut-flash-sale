@@ -14,11 +14,7 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { ERROR_CODES, HTTP_HEADERS } from '@blinkut/contracts';
-import {
-  DomainException,
-  getLogContext,
-  updateLogContext,
-} from '@blinkut/observability';
+import { DomainException, getLogContext, updateLogContext } from '@blinkut/observability';
 import { safeEqualString } from '@blinkut/security';
 import type { InventoryRepository } from './inventory.repository';
 import type { InventoryMetrics } from './inventory.metrics';
@@ -114,7 +110,9 @@ export class InventoryController {
       throw new DomainException({
         status: HttpStatus.BAD_REQUEST,
         code: ERROR_CODES.VALIDATION_ERROR,
-        message: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+        message: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; '),
       });
     }
     return parsed.data;
@@ -425,7 +423,13 @@ export class InventoryController {
         qty: z.coerce.number().int().min(1).max(this.settings.maxReservationQty).default(1),
         max_distance_km: z.coerce.number().positive().max(500).default(50),
       })
-      .safeParse({ product_id: productId, lat: latRaw, lng: lngRaw, qty: qtyRaw, max_distance_km: maxDistRaw });
+      .safeParse({
+        product_id: productId,
+        lat: latRaw,
+        lng: lngRaw,
+        qty: qtyRaw,
+        max_distance_km: maxDistRaw,
+      });
 
     if (!parsed.success) {
       throw new DomainException({

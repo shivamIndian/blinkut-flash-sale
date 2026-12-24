@@ -86,7 +86,9 @@ export class GatewayController {
       throw new DomainException({
         status: HttpStatus.BAD_REQUEST,
         code: ERROR_CODES.VALIDATION_ERROR,
-        message: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+        message: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; '),
       });
     }
     return parsed.data;
@@ -166,7 +168,11 @@ export class GatewayController {
 
     const users = Array.from({ length: body.users }, (_, idx) => {
       const id = `eval-user-${idx + 1}`;
-      const token = signJwt({ sub: id, role: 'eval_user' }, this.cfg.jwtSecret, this.cfg.jwtExpiresInSec);
+      const token = signJwt(
+        { sub: id, role: 'eval_user' },
+        this.cfg.jwtSecret,
+        this.cfg.jwtExpiresInSec,
+      );
       return { id, token };
     });
 
@@ -391,13 +397,16 @@ export class GatewayController {
 
     let upstream: globalThis.Response;
     try {
-      upstream = await fetch(`${this.cfg.checkoutServiceUrl}/api/orders/${encodeURIComponent(id)}`, {
-        headers: {
-          [HTTP_HEADERS.USER_ID]: userId,
-          [HTTP_HEADERS.CORRELATION_ID]: correlationId,
+      upstream = await fetch(
+        `${this.cfg.checkoutServiceUrl}/api/orders/${encodeURIComponent(id)}`,
+        {
+          headers: {
+            [HTTP_HEADERS.USER_ID]: userId,
+            [HTTP_HEADERS.CORRELATION_ID]: correlationId,
+          },
+          signal: AbortSignal.timeout(5_000),
         },
-        signal: AbortSignal.timeout(5_000),
-      });
+      );
     } catch {
       throw new DomainException({
         status: HttpStatus.SERVICE_UNAVAILABLE,
@@ -474,10 +483,13 @@ export class GatewayController {
     if (maxDistanceKm) qs.set('max_distance_km', maxDistanceKm);
 
     const correlationId = getLogContext()?.correlation_id ?? 'nearest-lookup';
-    const upstream = await fetch(`${this.cfg.inventoryServiceUrl}/api/inventory/nearest?${qs.toString()}`, {
-      headers: { [HTTP_HEADERS.CORRELATION_ID]: correlationId },
-      signal: AbortSignal.timeout(this.cfg.reserveTimeoutMs ?? 5_000),
-    });
+    const upstream = await fetch(
+      `${this.cfg.inventoryServiceUrl}/api/inventory/nearest?${qs.toString()}`,
+      {
+        headers: { [HTTP_HEADERS.CORRELATION_ID]: correlationId },
+        signal: AbortSignal.timeout(this.cfg.reserveTimeoutMs ?? 5_000),
+      },
+    );
     res.status(upstream.status);
     return upstream.json();
   }
