@@ -2,8 +2,9 @@
 
 A production-oriented distributed backend engineered for the **Blinkut Flash Sale** challenge: **500 dark stores**, **50,000 units across 20 hot products** dropping at 8 PM, engineered for **zero overselling**, failure recovery, CQRS catalog isolation, real spike protection, full observability, and evidence-first AI operations.
 
-> **Status & Release Note:** All 7 services, 6 shared packages, 5 isolated PostgreSQL schemas with reversible migrations, observability configs, evidence-first AI Ops MCP server, k6 load script, `SIGKILL` chaos test, static security audit, and documentation suite are complete and verified locally against real PostgreSQL 18.3.  
-> **GitHub Publication:** Kept strictly local pending challenge brief unlock and explicit GitHub authorization. See [Final Acceptance Audit](docs/final-acceptance-audit.md).
+> **Live Deployment (GCP Mumbai `asia-south1`, Docker Compose + Caddy HTTPS):** **`https://8.234.86.133.nip.io`**  
+> **Health Check:** `https://8.234.86.133.nip.io/health/ready`  
+> **Status:** All 7 NestJS services, 5 isolated PostgreSQL 16 DBs, Redis 7, Redpanda v24.3.6 (7 topics), Prometheus/Loki/Promtail/OTel/Grafana, and evidence-first AI Ops MCP Server are **live and verified** (`M1–M7`, `G1–G2`, `Bonus 1–2` = `PASS`; Helm chart `Bonus 3` complete). Live `grafana/k6` proved **`OVERSELL COUNT = 0`** both inside Compose (`326.60 RPS`, `p50=32.28ms`, `p95=105.05ms`, `error_rate=0`) and over public HTTPS (`100/100` confirmed, `error_rate=0`, `oversell_count=0`). See [Final Acceptance Audit](docs/final-acceptance-audit.md) & [Load Testing](docs/load-testing.md).
 
 ---
 

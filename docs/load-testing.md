@@ -53,9 +53,24 @@ docker run --rm --network blinkut-flash-sale_blinkut \
 | PostgreSQL post-run check (`inventory_items`) | `total_qty=100`, `available_qty=0`, `reserved_qty=0`, `confirmed_qty=100`, **`drift=0`** |
 | Prometheus `inventory_oversell_count` | **`0`** |
 
-> **Honest note:** Remote public deployment load testing is still **pending** a deployed URL; the numbers above are from a real local Docker Desktop Compose stack, not a cloud cluster.
+### B. Live Public HTTPS `grafana/k6` Run Against GCP Deployment (`https://8.234.86.133.nip.io`, 2026-12-24)
+- **Target:** `https://8.234.86.133.nip.io` (GCP Mumbai `e2-standard-2`, Docker Compose + Caddy TLS, client running from laptop over public internet)
+- **Raw saved output:** [k6-remote-gcp-summary.json](file:///d:/BlinkutFlashSale/tests/load/results/k6-remote-gcp-summary.json)
 
-### B. Earlier Local 4-Service + PG 18.3 HTTP Harness
+| Metric | Measured Value (Public HTTPS GCP) |
+| --- | --- |
+| Stock seeded (`store-1` / `product-k6-cloud`) | `100` |
+| Virtual users / Duration | `30` VUs / `26.7s` total |
+| Total HTTP requests | `545` |
+| Requests per second (RPS) | `20.38` *(WAN round-trip bound from laptop Wi-Fi)* |
+| p50 latency | `720.63 ms` |
+| p95 latency | `3757.78 ms` *(crossed `2000ms` WAN latency threshold due to laptop→GCP round-trips)* |
+| Unexpected HTTP error rate | **`0`** (`0%`) |
+| Successful reservations (`201`) | `100` |
+| Confirmed orders (`GET /api/orders/:id`) | `100` |
+| **Oversell count** | **`0`** |
+
+### C. Earlier Local 4-Service + PG 18.3 HTTP Harness
 - **Executed local HTTP load test:** [run-local-load-test.mjs](file:///d:/BlinkutFlashSale/scripts/run-local-load-test.mjs) ran against **4 real NestJS HTTP servers** (`api-gateway`, `inventory-service`, `checkout-service`, `payment-service`) + **3 real PostgreSQL 18.3 databases** (`inventory_db`, `checkout_db`, `payment_db`).
 - Raw saved output: [local-node-load-summary.json](file:///d:/BlinkutFlashSale/tests/load/results/local-node-load-summary.json)
 
